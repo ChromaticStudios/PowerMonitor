@@ -175,6 +175,33 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public MonitorProfile ActiveProfile
+    {
+        get => _config.ActiveProfile;
+        set
+        {
+            _config.ActiveProfile = value;
+            switch (value)
+            {
+                case MonitorProfile.Eco:
+                    _config.PollingIntervalMinutes = 10;
+                    _config.Accuracy = AccuracyMode.Baja;
+                    break;
+                case MonitorProfile.Gaming:
+                    _config.PollingIntervalMinutes = 1;
+                    _config.Accuracy = AccuracyMode.Alta;
+                    break;
+                default:
+                    _config.PollingIntervalMinutes = 5;
+                    _config.Accuracy = AccuracyMode.Media;
+                    break;
+            }
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PollingInterval));
+            OnPropertyChanged(nameof(SelectedAccuracy));
+        }
+    }
+
     public float PricePerKwh
     {
         get => _config.PricePerKwh;
@@ -197,6 +224,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         get => _config.MonthlyBudget;
         set { _config.MonthlyBudget = value; OnPropertyChanged(); }
+    }
+
+    public float? WeeklyBudget
+    {
+        get => _config.WeeklyBudget;
+        set { _config.WeeklyBudget = value; OnPropertyChanged(); }
     }
 
     public float AlertThresholdWatts
@@ -240,8 +273,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _config.DiscordRpcEnabled;
         set { _config.DiscordRpcEnabled = value; OnPropertyChanged(); }
     }
-
-    public string DiscordAppId => "1500322960148402257";
 
     // ═════════════════════════════════════════════════════════════════════════
     // Eventos / Comandos
@@ -389,12 +420,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         float price = _config.GetCurrentPrice();
         float kwhMes = _emaWatts / 1000f * 24f * 30f;
         float costoMes = kwhMes * price;
+        float costoSemana = costoMes / 4.345f;
 
-        MonthlyCostDisplay = $"{costoMes:N0} {_config.CurrencySymbol}";
+        MonthlyCostDisplay = $"{costoMes:N0} {_config.CurrencySymbol} / mes · {costoSemana:N0} {_config.CurrencySymbol} / semana";
         Co2Display = $"{kwhMes * _config.Co2FactorKgPerKwh:F1} kg CO₂/mes";
         AvgWattsDisplay = $"Prom: {_emaWatts:F1} W";
         var budget = _config.GetEffectiveBudget();
-        IsBudgetExceeded = budget < float.MaxValue && costoMes > budget;
+        var weeklyBudget = _config.GetEffectiveWeeklyBudget();
+        bool monthlyExceeded = budget < float.MaxValue && costoMes > budget;
+        bool weeklyExceeded = weeklyBudget < float.MaxValue && costoSemana > weeklyBudget;
+        IsBudgetExceeded = monthlyExceeded || weeklyExceeded;
     }
 
     private void CheckAlert(float watts)

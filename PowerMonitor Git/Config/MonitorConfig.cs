@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 namespace PowerMonitor.Config;
 
 public enum AccuracyMode { Baja, Media, Alta, MuyAlta }
+public enum MonitorProfile { Eco, Balanceado, Gaming }
 
 public class MonitorConfig
 {
@@ -32,6 +33,8 @@ public class MonitorConfig
     public bool ShowCostPanel { get; set; } = true;
     /// <summary>null o 0 = sin límite (infinito).</summary>
     public float? MonthlyBudget { get; set; } = null;
+    /// <summary>null o 0 = sin límite semanal.</summary>
+    public float? WeeklyBudget { get; set; } = null;
 
     // ── Tarifas diferenciadas ─────────────────────────────────────────────────
     public bool UseOffPeakPricing { get; set; } = false;
@@ -57,6 +60,7 @@ public class MonitorConfig
     // ── Gaming Mode ───────────────────────────────────────────────────────────
     public bool GamingModeEnabled { get; set; } = true;
     public bool GamingModeAutoDetect { get; set; } = true;
+    public MonitorProfile ActiveProfile { get; set; } = MonitorProfile.Balanceado;
 
     // ── Sistema ───────────────────────────────────────────────────────────────
     public bool AutoStartEnabled { get; set; } = false;
@@ -100,6 +104,11 @@ public class MonitorConfig
         (!MonthlyBudget.HasValue || MonthlyBudget.Value <= 0)
             ? float.MaxValue
             : MonthlyBudget.Value;
+
+    public float GetEffectiveWeeklyBudget() =>
+        (!WeeklyBudget.HasValue || WeeklyBudget.Value <= 0)
+            ? float.MaxValue
+            : WeeklyBudget.Value;
 
     // ── Serialización ─────────────────────────────────────────────────────────
     private static readonly JsonSerializerOptions _opts = new()
