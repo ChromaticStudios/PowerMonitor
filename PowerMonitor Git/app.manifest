@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="PowerMonitor.app"/>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <!--
+          requireAdministrator: necesario para que LibreHardwareMonitor
+          pueda leer sensores RAPL (CPU Package Power) e NVML (GPU Power).
+          
+          Si usás modo Baja (Accuracy=Baja en config.json), podés cambiar
+          esto a "asInvoker" y no va a pedir admin, pero tampoco va a leer GPU.
+        -->
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+</assembly>
