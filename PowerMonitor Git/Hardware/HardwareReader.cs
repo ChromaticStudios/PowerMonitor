@@ -31,7 +31,7 @@ public readonly record struct SensorSnapshot(
 public sealed class HardwareReader : IDisposable
 {
     private readonly MonitorConfig _config;
-    private readonly float _basalWatts;
+    private float _basalWatts;
     private Computer? _computer;
     private readonly UpdateVisitor _visitor = new();
 
@@ -61,7 +61,7 @@ public sealed class HardwareReader : IDisposable
     public HardwareReader(MonitorConfig config)
     {
         _config = config;
-        _basalWatts = config.BasalWattsOverride ?? AutoDetectBasal();
+        _basalWatts = 0f;
 
         InitLhm();
     }
@@ -91,13 +91,40 @@ public sealed class HardwareReader : IDisposable
 
     // ── Inicialización ────────────────────────────────────────────────────────
 
-    private static float AutoDetectBasal()
+    private float AutoDetectBasal()
     {
-        // BatteryFlag == 128 → sin batería → desktop → 40 W basal
-        // Portátiles tienen batería → 20 W basal (sin incluir pantalla a máx brillo)
-        if (GetSystemPowerStatus(out var s))
-            return s.BatteryFlag == 128 ? 40f : 20f;
-        return 40f; // default seguro
+        // Estimación basal por componentes: motherboard + RAM + ventilación
+        // Se usa como base cuando no hay medidor físico de pared.
+        float baseBoard = 12f;
+
+        var ramGb = Math.Max(4, (float)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024d * 1024d * 1024d)));
+        float ramWatts = MathF.Ceiling(ramGb / 8f) * 1.5f;
+
+        float coolingWatts = EstimateCoolingWattsFromSensors();
+
+        bool laptop = GetSystemPowerStatus(out var ps) && ps.BatteryFlag != 128;
+        float laptopPanel = laptop ? 3.5f : 0f;
+        float platform = laptop ? 5f : 10f;
+
+        return MathF.Max(14f, baseBoard + ramWatts + coolingWatts + laptopPanel + platform);
+    }
+
+    private float EstimateCoolingWattsFromSensors()
+    {
+        if (_computer is null) return 1.5f;
+
+        int fanLike = 0;
+        foreach (var hw in _computer.Hardware)
+        {
+            foreach (var s in hw.Sensors)
+            {
+                if (s.SensorType == SensorType.Fan && s.Value.HasValue && s.Value.Value > 0)
+                    fanLike++;
+            }
+        }
+
+        // 1.2W aprox por fan activo en idle (estimación conservadora)
+        return Math.Max(1.2f, fanLike * 1.2f);
     }
 
     private void InitLhm()
@@ -107,8 +134,8 @@ public sealed class HardwareReader : IDisposable
             IsCpuEnabled = true,
             IsGpuEnabled = true,
             IsStorageEnabled = true,
-            IsMotherboardEnabled = false, // no necesario, ahorra tiempo de Update()
-            IsMemoryEnabled = false,
+            IsMotherboardEnabled = true,
+            IsMemoryEnabled = true,
             IsNetworkEnabled = false,
             IsBatteryEnabled = false,
             IsPsuEnabled = false,
@@ -120,6 +147,11 @@ public sealed class HardwareReader : IDisposable
 
         // Detectar hardware disponible
         WarmUpAndDetect();
+
+        if (_config.BasalWattsOverride.HasValue)
+            _basalWatts = _config.BasalWattsOverride.Value;
+        else
+            _basalWatts = AutoDetectBasal();
     }
 
     private void WarmUpAndDetect()

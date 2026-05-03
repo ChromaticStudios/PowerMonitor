@@ -235,17 +235,41 @@ public sealed class ReadingsRepository
             """;
 
         var sb = new System.Text.StringBuilder();
+        sb.AppendLine("# PowerMonitor Export");
+        sb.AppendLine($"# GeneratedAt,{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine($"# RangeDays,{lastDays}");
+        sb.AppendLine("#");
         sb.AppendLine("timestamp,cpu_watts,gpu_watts,disk_watts,basal_watts,total_watts,mode");
 
+        double totalSum = 0;
+        double min = double.MaxValue;
+        double max = double.MinValue;
+        int count = 0;
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {
+            var total = r.GetDouble(5);
+            totalSum += total;
+            min = Math.Min(min, total);
+            max = Math.Max(max, total);
+            count++;
+
             sb.AppendLine(
                 $"{r.GetString(0)}," +
                 $"{(r.IsDBNull(1) ? "" : r.GetDouble(1).ToString("F2"))}," +
                 $"{(r.IsDBNull(2) ? "" : r.GetDouble(2).ToString("F2"))}," +
                 $"{r.GetDouble(3):F2},{r.GetDouble(4):F2}," +
-                $"{r.GetDouble(5):F2},{r.GetString(6)}");
+                $"{total:F2},{r.GetString(6)}");
+        }
+
+        if (count > 0)
+        {
+            sb.AppendLine("#");
+            sb.AppendLine("# Summary");
+            sb.AppendLine($"# Samples,{count}");
+            sb.AppendLine($"# AvgTotalWatts,{(totalSum / count):F2}");
+            sb.AppendLine($"# MinTotalWatts,{min:F2}");
+            sb.AppendLine($"# MaxTotalWatts,{max:F2}");
         }
 
         System.IO.File.WriteAllText(outputPath, sb.ToString());
