@@ -31,7 +31,7 @@ public readonly record struct SensorSnapshot(
 public sealed class HardwareReader : IDisposable
 {
     private readonly MonitorConfig _config;
-    private readonly float _basalWatts;
+    private float _basalWatts;
     private Computer? _computer;
     private readonly UpdateVisitor _visitor = new();
 
@@ -61,7 +61,7 @@ public sealed class HardwareReader : IDisposable
     public HardwareReader(MonitorConfig config)
     {
         _config = config;
-        _basalWatts = config.BasalWattsOverride ?? AutoDetectBasal();
+        _basalWatts = 0f;
 
         InitLhm();
     }
@@ -91,13 +91,23 @@ public sealed class HardwareReader : IDisposable
 
     // ── Inicialización ────────────────────────────────────────────────────────
 
-    private static float AutoDetectBasal()
+    private float AutoDetectBasal()
     {
-        // BatteryFlag == 128 → sin batería → desktop → 40 W basal
-        // Portátiles tienen batería → 20 W basal (sin incluir pantalla a máx brillo)
-        if (GetSystemPowerStatus(out var s))
-            return s.BatteryFlag == 128 ? 40f : 20f;
-        return 40f; // default seguro
+        // Estimación basal por componentes: motherboard + RAM + almacenamiento + ventilación
+        // Se usa como base cuando no hay medidor físico de pared.
+        float baseBoard = 12f;
+
+        var ramGb = Math.Max(4, (float)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024d * 1024d * 1024d)));
+        float ramWatts = MathF.Ceiling(ramGb / 8f) * 1.5f;
+
+        int storageCount = _computer?.Hardware.Count(h => h.HardwareType == HardwareType.Storage && !IsUsbOrRemovable(h)) ?? 1;
+        float storageIdle = storageCount * 1.8f;
+
+        bool laptop = GetSystemPowerStatus(out var ps) && ps.BatteryFlag != 128;
+        float laptopPanel = laptop ? 3.5f : 0f;
+        float platform = laptop ? 5f : 10f;
+
+        return MathF.Max(14f, baseBoard + ramWatts + storageIdle + laptopPanel + platform);
     }
 
     private void InitLhm()
@@ -120,6 +130,11 @@ public sealed class HardwareReader : IDisposable
 
         // Detectar hardware disponible
         WarmUpAndDetect();
+
+        if (_config.BasalWattsOverride.HasValue)
+            _basalWatts = _config.BasalWattsOverride.Value;
+        else
+            _basalWatts = AutoDetectBasal();
     }
 
     private void WarmUpAndDetect()

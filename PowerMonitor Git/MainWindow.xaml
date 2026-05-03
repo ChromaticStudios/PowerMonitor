@@ -203,6 +203,15 @@
             <Setter Property="Foreground"  Value="{StaticResource TxtPrimary}"/>
             <Setter Property="BorderBrush" Value="{StaticResource BgBorder}"/>
             <Setter Property="Height"      Value="30"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="{StaticResource TxtPrimary}"/>
+                        <Setter Property="Background" Value="{StaticResource BgCard}"/>
+                    </Style>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- ── CheckBox oscuro ───────────────────────────────────────── -->
@@ -729,6 +738,33 @@
                                       Margin="0,0,0,6"/>
                             <CheckBox Content="Modo bajo consumo (sin sombras ni efectos)"
                                       IsChecked="{Binding LowResourceMode}"/>
+                        </StackPanel>
+                    </Border>
+
+
+                    <!-- Discord Rich Presence -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="DISCORD RICH PRESENCE"
+                                       Style="{StaticResource CardLabel}"
+                                       Margin="0,0,0,12"/>
+                            <CheckBox Content="Activar estado en Discord"
+                                      IsChecked="{Binding DiscordRpcEnabled}"
+                                      Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Discord App ID:"
+                                           Foreground="{StaticResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding DiscordAppId}"
+                                           Foreground="{StaticResource TxtPrimary}"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

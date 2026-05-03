@@ -38,9 +38,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private int _tickCount = 0;
 
     // ── Gráfico tiempo real ───────────────────────────────────────────────────
-    private readonly ObservableCollection<DateTimePoint> _rtTotal = new();
-    private readonly ObservableCollection<DateTimePoint> _rtCpu = new();
-    private readonly ObservableCollection<DateTimePoint> _rtGpu = new();
+    private readonly ObservableCollection<DateTimePoint> _rtAvg = new();
+    private readonly ObservableCollection<DateTimePoint> _rtMin = new();
+    private readonly ObservableCollection<DateTimePoint> _rtMax = new();
+    private readonly Queue<float> _rtWindow = new();
     private const int RT_MAX = 120;
 
     // ── Gráfico histórico ─────────────────────────────────────────────────────
@@ -234,6 +235,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _config.MinimizeToTray = value; OnPropertyChanged(); }
     }
 
+    public bool DiscordRpcEnabled
+    {
+        get => _config.DiscordRpcEnabled;
+        set { _config.DiscordRpcEnabled = value; OnPropertyChanged(); }
+    }
+
+    public string DiscordAppId => "1500322960148402257";
+
     // ═════════════════════════════════════════════════════════════════════════
     // Eventos / Comandos
     // ═════════════════════════════════════════════════════════════════════════
@@ -263,7 +272,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             };
             if (dlg.ShowDialog() == true)
             {
-                _repo.ExportCsv(dlg.FileName);
+                int days = SelectedPeriod switch { "Hoy" => 1, "Semana" => 7, "Mes" => 30, _ => 30 };
+                _repo.ExportCsv(dlg.FileName, days);
                 System.Windows.MessageBox.Show(
                     $"Exportado:\n{dlg.FileName}",
                     "PowerMonitor",
@@ -353,6 +363,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 await Task.Run(() => _db.Insert(reading));
                 _lastDbSave = DateTime.Now;
                 LastSaveDisplay = $"DB {_lastDbSave:HH:mm:ss}";
+                LoadHistoricalChart(SelectedPeriod);
             }
 
             CheckAlert(snap.TotalWatts);
@@ -382,7 +393,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         MonthlyCostDisplay = $"{costoMes:N0} {_config.CurrencySymbol}";
         Co2Display = $"{kwhMes * _config.Co2FactorKgPerKwh:F1} kg CO₂/mes";
         AvgWattsDisplay = $"Prom: {_emaWatts:F1} W";
-        IsBudgetExceeded = _config.MonthlyBudget.HasValue && costoMes > _config.MonthlyBudget.Value;
+        var budget = _config.GetEffectiveBudget();
+        IsBudgetExceeded = budget < float.MaxValue && costoMes > budget;
     }
 
     private void CheckAlert(float watts)
@@ -427,24 +439,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             new LineSeries<DateTimePoint>
             {
-                Name         = "Total",
-                Values       = _rtTotal,
+                Name         = "Promedio",
+                Values       = _rtAvg,
                 Fill         = new SolidColorPaint(colTotal.WithAlpha(25)),
                 Stroke       = new SolidColorPaint(colTotal) { StrokeThickness = 2 },
                 GeometrySize = 0,
             },
             new LineSeries<DateTimePoint>
             {
-                Name         = "CPU",
-                Values       = _rtCpu,
+                Name         = "Mínimo",
+                Values       = _rtMin,
                 Fill         = null,
                 Stroke       = new SolidColorPaint(colCpu) { StrokeThickness = 1.5f },
                 GeometrySize = 0,
             },
             new LineSeries<DateTimePoint>
             {
-                Name         = "GPU",
-                Values       = _rtGpu,
+                Name         = "Máximo",
+                Values       = _rtMax,
                 Fill         = null,
                 Stroke       = new SolidColorPaint(colGpu) { StrokeThickness = 1.5f },
                 GeometrySize = 0,
@@ -527,14 +539,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateRealtimeChart(in SensorSnapshot s)
     {
         var now = DateTime.Now;
-        void Add(ObservableCollection<DateTimePoint> col, float? v)
+        _rtWindow.Enqueue(s.TotalWatts);
+        while (_rtWindow.Count > 30) _rtWindow.Dequeue();
+
+        float avg = _rtWindow.Average();
+        float min = _rtWindow.Min();
+        float max = _rtWindow.Max();
+
+        void Add(ObservableCollection<DateTimePoint> col, float v)
         {
-            col.Add(new DateTimePoint(now, v ?? 0f));
+            col.Add(new DateTimePoint(now, v));
             if (col.Count > RT_MAX) col.RemoveAt(0);
         }
-        Add(_rtTotal, s.TotalWatts);
-        Add(_rtCpu, s.CpuWatts);
-        Add(_rtGpu, s.GpuWatts);
+
+        Add(_rtAvg, avg);
+        Add(_rtMin, min);
+        Add(_rtMax, max);
     }
 
     private void LoadHistoricalChart(string period)
