@@ -732,6 +732,32 @@
                         </StackPanel>
                     </Border>
 
+
+                    <!-- Discord Rich Presence -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="DISCORD RICH PRESENCE"
+                                       Style="{StaticResource CardLabel}"
+                                       Margin="0,0,0,12"/>
+                            <CheckBox Content="Activar estado en Discord"
+                                      IsChecked="{Binding DiscordRpcEnabled}"
+                                      Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Discord App ID:"
+                                           Foreground="{StaticResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1"
+                                         Style="{StaticResource DarkInput}"
+                                         Text="{Binding DiscordAppId, UpdateSourceTrigger=LostFocus}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Huella de carbono -->
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
