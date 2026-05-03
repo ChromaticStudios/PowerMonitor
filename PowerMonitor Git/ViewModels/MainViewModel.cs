@@ -234,6 +234,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _config.MinimizeToTray = value; OnPropertyChanged(); }
     }
 
+    public bool DiscordRpcEnabled
+    {
+        get => _config.DiscordRpcEnabled;
+        set { _config.DiscordRpcEnabled = value; OnPropertyChanged(); }
+    }
+
+    public string DiscordAppId
+    {
+        get => _config.DiscordAppId;
+        set { _config.DiscordAppId = value; OnPropertyChanged(); }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // Eventos / Comandos
     // ═════════════════════════════════════════════════════════════════════════
@@ -263,7 +275,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             };
             if (dlg.ShowDialog() == true)
             {
-                _repo.ExportCsv(dlg.FileName);
+                int days = SelectedPeriod switch { "Hoy" => 1, "Semana" => 7, "Mes" => 30, _ => 30 };
+                _repo.ExportCsv(dlg.FileName, days);
                 System.Windows.MessageBox.Show(
                     $"Exportado:\n{dlg.FileName}",
                     "PowerMonitor",
@@ -382,7 +395,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         MonthlyCostDisplay = $"{costoMes:N0} {_config.CurrencySymbol}";
         Co2Display = $"{kwhMes * _config.Co2FactorKgPerKwh:F1} kg CO₂/mes";
         AvgWattsDisplay = $"Prom: {_emaWatts:F1} W";
-        IsBudgetExceeded = _config.MonthlyBudget.HasValue && costoMes > _config.MonthlyBudget.Value;
+        var budget = _config.GetEffectiveBudget();
+        IsBudgetExceeded = budget < float.MaxValue && costoMes > budget;
     }
 
     private void CheckAlert(float watts)
