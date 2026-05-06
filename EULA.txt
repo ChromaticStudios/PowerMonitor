@@ -1,0 +1,75 @@
+ACUERDO DE LICENCIA DE USUARIO FINAL (EULA)
+PowerMonitor — Chromatic Studios
+Versión 1.0 | Efectivo: 2026
+
+LEER ATENTAMENTE ANTES DE INSTALAR O USAR ESTE SOFTWARE.
+
+Al instalar, copiar o usar PowerMonitor ("el Software"), usted acepta quedar
+vinculado por los términos de este Acuerdo. Si no acepta estos términos, no
+instale ni use el Software.
+
+1. CONCESIÓN DE LICENCIA
+Chromatic Studios ("el Licenciante") le otorga una licencia personal,
+no exclusiva, no transferible y revocable para instalar y usar el Software
+en un número de dispositivos permitido según la versión adquirida:
+  - Versión Free: 2 dispositivos
+  - Versión Pro: hasta 5 dispositivos del mismo titular
+  - Versión Enterprise: según contrato separado
+
+2. PROPIEDAD INTELECTUAL
+El Software, incluyendo su código fuente, diseño, interfaces, algoritmos,
+bases de datos y documentación, es propiedad exclusiva de Gael Graff y
+Chromatic Studios, protegido por las leyes de derechos de autor de la
+República Argentina y tratados internacionales aplicables.
+Copyright © 2026 Chromatic Studios. Todos los derechos reservados.
+
+3. RESTRICCIONES
+Usted NO puede:
+  a) Copiar, modificar, adaptar o crear obras derivadas del Software
+  b) Descompilar, desensamblar o intentar obtener el código fuente
+  c) Redistribuir, vender, alquilar, sublicenciar o transferir el Software
+  d) Eliminar o alterar avisos de copyright, marcas o identificaciones
+  e) Usar el Software para fines ilegales o que violen derechos de terceros
+
+4. DATOS Y PRIVACIDAD
+El Software opera exclusivamente en forma local. No recopila, transmite ni
+comparte datos personales con servidores externos. Los datos de consumo
+eléctrico se almacenan únicamente en el dispositivo del usuario en una base
+de datos SQLite local. El Licenciante no accede a dichos datos en ningún caso.
+
+5. GARANTÍAS Y LIMITACIÓN DE RESPONSABILIDAD
+EL SOFTWARE SE PROVEE "TAL CUAL" ("AS IS"), SIN GARANTÍAS DE NINGÚN TIPO,
+EXPRESAS O IMPLÍCITAS. EN NINGÚN CASO EL LICENCIANTE SERÁ RESPONSABLE POR
+DAÑOS DIRECTOS, INDIRECTOS, INCIDENTALES, ESPECIALES O CONSECUENTES QUE
+RESULTEN DEL USO O IMPOSIBILIDAD DE USO DEL SOFTWARE, INCLUSO SI HA SIDO
+ADVERTIDO DE LA POSIBILIDAD DE TALES DAÑOS.
+
+La precisión de las lecturas de consumo eléctrico depende del hardware y
+los drivers del dispositivo del usuario. El Licenciante no garantiza la
+exactitud de dichas mediciones para fines de facturación eléctrica.
+
+6. ACTUALIZACIONES
+El Licenciante puede proveer actualizaciones a su exclusiva discreción. Las
+actualizaciones están sujetas a este mismo Acuerdo salvo que se indique lo
+contrario. El Licenciante se reserva el derecho de modificar o descontinuar
+el Software sin previo aviso.
+
+7. TERMINACIÓN
+Esta licencia es efectiva hasta su terminación. Se terminará automáticamente
+si usted incumple cualquier término de este Acuerdo. Ante la terminación,
+deberá cesar todo uso del Software y destruir todas las copias en su poder.
+
+8. LEY APLICABLE Y JURISDICCIÓN
+Este Acuerdo se rige por las leyes de la República Argentina. Cualquier
+disputa se someterá a la jurisdicción exclusiva de los tribunales ordinarios
+de la Ciudad Autónoma de Buenos Aires, Argentina.
+
+9. CONTACTO
+Chromatic Studios
+Gael Graff — CEO & Founder
+Email: [gaelgraff@gmail.com]
+
+Al usar este Software, confirma haber leído, comprendido y aceptado
+todos los términos de este Acuerdo.
+
+© 2026 Chromatic Studios — Gael Graff. Todos los derechos reservados.

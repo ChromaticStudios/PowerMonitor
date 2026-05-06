@@ -1,0 +1,173 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PowerMonitor.Config;
+
+/// <summary>
+/// Baja:      Sin admin. Estimación por Load% × TDP. ~0 overhead.
+/// Media:     LHM 1 muestra. Precisión ±2-3 W. Recomendado.
+/// Alta:      LHM N muestras promediadas. Precisión ±0.5 W.
+/// MuyAlta:   Alta con más muestras + prioridad Normal del proceso.
+/// UltraAlta: Cada muestra toma 3 sub-lecturas internas, las compara
+///            y promedia. Más exacto aún, más lento. Prioridad Alta.
+/// </summary>
+public enum AccuracyMode { Baja, Media, Alta, MuyAlta, UltraAlta }
+
+/// <summary>
+/// Eficiencia de la fuente de poder (PSU). Afecta el consumo real de la pared.
+/// La DB solo guarda consumo del sistema; el costo real incluye la ineficiencia.
+/// </summary>
+public enum PsuEfficiency { None, PlusBronze, PlusSilver, PlusGold, PlusPlatinum, PlusTitanium }
+
+public class MonitorConfig
+{
+    // ── Polling ───────────────────────────────────────────────────────────────
+    public int PollingIntervalMinutes { get; set; } = 5;
+    public AccuracyMode Accuracy { get; set; } = AccuracyMode.Media;
+    public int HighAccuracySamples { get; set; } = 5;
+    /// <summary>Tomar 3 muestras y promediar para precisión ultra específica (x3 CPU).</summary>
+    public bool UltraSpecificPrecision { get; set; } = false;
+    /// <summary>true = usar CustomPollingSeconds en vez de PollingIntervalMinutes.</summary>
+    public bool UseCustomPollingSeconds { get; set; } = false;
+    /// <summary>Intervalo en segundos (10–1800). Activo si UseCustomPollingSeconds=true.</summary>
+    public int CustomPollingSeconds { get; set; } = 300;
+    /// <summary>Frecuencia de refresco de la UI en segundos (1–10).</summary>
+    public int UiRefreshIntervalSeconds { get; set; } = 1;
+
+    // ── Hardware ──────────────────────────────────────────────────────────────
+    /// <summary>null = calcular automáticamente desde sensores.</summary>
+    public float? BasalWattsOverride { get; set; } = null;
+    public float CpuTdpWatts { get; set; } = 65f;
+    public PsuEfficiency PsuEfficiency { get; set; } = PsuEfficiency.None;
+
+    // ── Costo ─────────────────────────────────────────────────────────────────
+    public float PricePerKwh { get; set; } = 120f;
+    public string CurrencySymbol { get; set; } = "$";
+    public bool ShowCostPanel { get; set; } = true;
+    /// <summary>null o 0 = sin límite (infinito). Dejar en blanco en la UI.</summary>
+    public float? MonthlyBudget { get; set; } = null;
+
+    // ── Tarifas diferenciadas ─────────────────────────────────────────────────
+    public bool UseOffPeakPricing { get; set; } = false;
+    public float OffPeakPricePerKwh { get; set; } = 60f;
+    public int OffPeakStartHour { get; set; } = 22;
+    public int OffPeakEndHour { get; set; } = 8;
+
+    // ── CO2 ──────────────────────────────────────────────────────────────────
+    public float Co2FactorKgPerKwh { get; set; } = 0.26f;
+
+    // ── Alertas ──────────────────────────────────────────────────────────────
+    public bool AlertEnabled { get; set; } = true;
+    public float AlertThresholdWatts { get; set; } = 300f;
+    public int AlertDurationMinutes { get; set; } = 10;
+
+    // ── Discord Rich Presence ────────────────────────────────────────────────
+    public bool DiscordRpcEnabled { get; set; } = false;
+    public string DiscordAppId { get; set; } = "1500322960148402257";
+    /// <summary>Intervalo de actualización en segundos (10–600).</summary>
+    public int DiscordUpdateIntervalSeconds { get; set; } = 30;
+    public string DiscordDownloadUrl { get; set; } = "https://google.com";
+    public string DiscordDetailFormat { get; set; } = "⚡ {watts} W consumo total";
+    public string DiscordStateFormat { get; set; } = "CPU: {cpu}W | GPU: {gpu}W";
+
+    // ── Gaming Mode ───────────────────────────────────────────────────────────
+    public bool GamingModeEnabled { get; set; } = true;
+    public bool GamingModeAutoDetect { get; set; } = true;
+
+    // ── Sistema ──────────────────────────────────────────────────────────────
+    public bool AutoStartEnabled { get; set; } = false;
+    public bool SelfMonitorEnabled { get; set; } = false;
+
+    // ── UI ───────────────────────────────────────────────────────────────────
+    public bool LowResourceMode { get; set; } = false;
+    public bool AlwaysOnTop { get; set; } = false;
+    public bool MinimizeToTray { get; set; } = true;
+    public bool ShowRealtimePanel { get; set; } = true;
+    public bool ShowAdvancedConfig { get; set; } = false;
+    public string Theme { get; set; } = "Dark"; // "Dark" | "Light"
+
+    // ── EMA persistente entre sesiones ───────────────────────────────────────
+    public float SavedEmaWatts { get; set; } = 0f;
+    public int SavedEmaCount { get; set; } = 0;
+
+    // ── DB ───────────────────────────────────────────────────────────────────
+    public string DatabasePath { get; set; } = "power_log.db";
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    public int GetEffectivePollingSeconds() =>
+        UseCustomPollingSeconds
+            ? Math.Clamp(CustomPollingSeconds, 10, 1800)
+            : PollingIntervalMinutes * 60;
+
+    public float GetCurrentPrice()
+    {
+        if (!UseOffPeakPricing) return PricePerKwh;
+        int h = DateTime.Now.Hour;
+        bool off = OffPeakStartHour > OffPeakEndHour
+            ? h >= OffPeakStartHour || h < OffPeakEndHour
+            : h >= OffPeakStartHour && h < OffPeakEndHour;
+        return off ? OffPeakPricePerKwh : PricePerKwh;
+    }
+
+    /// <summary>
+    /// Retorna float.MaxValue si MonthlyBudget es null o ≤ 0.
+    /// Esto evita que poner "0" active la alerta de presupuesto.
+    /// </summary>
+    public float GetEffectiveBudget() =>
+        (!MonthlyBudget.HasValue || MonthlyBudget.Value <= 0f)
+            ? float.MaxValue
+            : MonthlyBudget.Value;
+
+    /// <summary>
+    /// Factor de corrección por ineficiencia de PSU.
+    /// Si el sistema consume 100 W internos y la PSU es 80+ Bronze (~82% a carga media),
+    /// la pared consume 100 / 0.82 ≈ 122 W.
+    /// Usamos factores típicos a ~50% de carga.
+    /// </summary>
+    public float GetPsuFactor() => PsuEfficiency switch
+    {
+        PsuEfficiency.PlusBronze => 1f / 0.82f,
+        PsuEfficiency.PlusSilver => 1f / 0.87f,
+        PsuEfficiency.PlusGold => 1f / 0.90f,
+        PsuEfficiency.PlusPlatinum => 1f / 0.92f,
+        PsuEfficiency.PlusTitanium => 1f / 0.94f,
+        _ => 1f // None = sin corrección
+    };
+
+    // ── Serialización ─────────────────────────────────────────────────────────
+    private static readonly JsonSerializerOptions _opts = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static MonitorConfig Load(string path)
+    {
+        if (!File.Exists(path))
+        {
+            var d = new MonitorConfig();
+            File.WriteAllText(path, JsonSerializer.Serialize(d, _opts));
+            return d;
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<MonitorConfig>(File.ReadAllText(path), _opts)
+                   ?? new MonitorConfig();
+        }
+        catch { return new MonitorConfig(); }
+    }
+
+    public void Save(string path) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(this, _opts));
+
+    public static void Export(MonitorConfig config, string path) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(config, _opts));
+
+    public static MonitorConfig? Import(string path)
+    {
+        try { return JsonSerializer.Deserialize<MonitorConfig>(File.ReadAllText(path), _opts); }
+        catch { return null; }
+    }
+}
