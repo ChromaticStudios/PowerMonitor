@@ -72,6 +72,10 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="CardNoGlow" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Effect" Value="{x:Null}"/>
+            <Style.Triggers/>
+        </Style>
 
         <!-- ── Label de card ──────────────────────────────────────────── -->
         <Style x:Key="CardLabel" TargetType="TextBlock">
@@ -687,7 +691,7 @@
                           Margin="20,12,20,12">
                 <StackPanel>
 
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                    <Border Style="{StaticResource CardNoGlow}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="POLLING Y PRECISIÓN"
                                        Style="{StaticResource CardLabel}"
@@ -743,6 +747,52 @@
                         </StackPanel>
                     </Border>
 
+                    <Border Style="{StaticResource CardNoGlow}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <CheckBox Content="Modo desarrollador"
+                                      IsChecked="{Binding DeveloperMode}"
+                                      Margin="0,0,0,12"/>
+
+                            <StackPanel Visibility="{Binding DeveloperMode, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="OPCIONES AVANZADAS (DEV)"
+                                           Style="{StaticResource CardLabel}"
+                                           Margin="0,0,0,12"/>
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Polling (min):" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
+                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding PollingInterval, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Text="  Custom (seg):" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding CustomPollingSeconds, UpdateSourceTrigger=LostFocus}"/>
+                                    <CheckBox Content="Usar custom seconds" IsChecked="{Binding UseCustomPollingSeconds}" Margin="12,2,0,0"/>
+                                </WrapPanel>
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Refresco UI (seg):" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
+                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding UiRefreshIntervalSeconds, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Text="  HighAccuracySamples:" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding HighAccuracySamples, UpdateSourceTrigger=LostFocus}"/>
+                                </WrapPanel>
+
+                                <WrapPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Accuracy:" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
+                                    <ComboBox Width="180" Style="{StaticResource DarkComboBox}" ItemContainerStyle="{StaticResource DarkComboBoxItem}"
+                                              SelectedValue="{Binding SelectedAccuracy}" SelectedValuePath="Tag">
+                                        <ComboBoxItem Content="Baja (sin admin)" Tag="Baja"/>
+                                        <ComboBoxItem Content="Media (recomendada)" Tag="Media"/>
+                                        <ComboBoxItem Content="Alta (±0.5 W)" Tag="Alta"/>
+                                        <ComboBoxItem Content="Muy Alta (promedio)" Tag="MuyAlta"/>
+                                        <ComboBoxItem Content="Ultra Alta" Tag="UltraAlta"/>
+                                    </ComboBox>
+                                </WrapPanel>
+
+                                <WrapPanel>
+                                    <TextBlock Text="CPU TDP Watts:" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
+                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding CpuTdpWatts, UpdateSourceTrigger=LostFocus}"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="COSTO ELÉCTRICO"
@@ -790,6 +840,28 @@
                                          Text="{Binding MonthlyBudget,
                                                 UpdateSourceTrigger=LostFocus}"
                                          ToolTip="Dejar vacío para desactivar"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Eficiencia PSU:"
+                                           Foreground="{StaticResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Column="1" Width="180"
+                                          Style="{StaticResource DarkComboBox}"
+                                          ItemContainerStyle="{StaticResource DarkComboBoxItem}"
+                                          SelectedValue="{Binding SelectedPsuEfficiency}"
+                                          SelectedValuePath="Tag">
+                                    <ComboBoxItem Content="Sin especificar" Tag="None"/>
+                                    <ComboBoxItem Content="80 Plus Bronze" Tag="PlusBronze"/>
+                                    <ComboBoxItem Content="80 Plus Silver" Tag="PlusSilver"/>
+                                    <ComboBoxItem Content="80 Plus Gold" Tag="PlusGold"/>
+                                    <ComboBoxItem Content="80 Plus Platinum" Tag="PlusPlatinum"/>
+                                    <ComboBoxItem Content="80 Plus Titanium" Tag="PlusTitanium"/>
+                                </ComboBox>
                             </Grid>
 
                             <CheckBox Content="Mostrar panel de costo"

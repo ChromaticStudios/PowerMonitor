@@ -198,6 +198,48 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _config.PollingIntervalMinutes = value; OnPropertyChanged(); _config.Save(_configPath); }
     }
 
+    public bool DeveloperMode
+    {
+        get => _config.DeveloperMode;
+        set { _config.DeveloperMode = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public int CustomPollingSeconds
+    {
+        get => _config.CustomPollingSeconds;
+        set { _config.CustomPollingSeconds = Math.Clamp(value, 10, 1800); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public bool UseCustomPollingSeconds
+    {
+        get => _config.UseCustomPollingSeconds;
+        set { _config.UseCustomPollingSeconds = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public int UiRefreshIntervalSeconds
+    {
+        get => _config.UiRefreshIntervalSeconds;
+        set { _config.UiRefreshIntervalSeconds = Math.Clamp(value, 1, 10); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public int HighAccuracySamples
+    {
+        get => _config.HighAccuracySamples;
+        set { _config.HighAccuracySamples = Math.Clamp(value, 1, 20); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float CpuTdpWatts
+    {
+        get => _config.CpuTdpWatts;
+        set { _config.CpuTdpWatts = Math.Clamp(value, 1f, 1000f); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public PsuEfficiency SelectedPsuEfficiency
+    {
+        get => _config.PsuEfficiency;
+        set { _config.PsuEfficiency = value; OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+    }
+
     public AccuracyMode SelectedAccuracy
     {
         get => _config.Accuracy;

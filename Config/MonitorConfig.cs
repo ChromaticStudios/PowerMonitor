@@ -85,6 +85,7 @@ public class MonitorConfig
     public bool MinimizeToTray { get; set; } = true;
     public bool ShowRealtimePanel { get; set; } = true;
     public bool ShowAdvancedConfig { get; set; } = false;
+    public bool DeveloperMode { get; set; } = false;
     public string Theme { get; set; } = "Dark"; // "Dark" | "Light"
 
     // ── EMA persistente entre sesiones ───────────────────────────────────────
