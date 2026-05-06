@@ -236,11 +236,33 @@ public partial class MainWindow : Window
         panel.Visibility = Visibility.Visible;
         if (_vm.LowResourceMode) { panel.Opacity = 1; return; }
 
-        // Animación suave de entrada (0.3 segundos)
+        // Animación combinada: fade + slide horizontal suave
         panel.Opacity = 0;
-        var anim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(350)) 
-            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-        panel.BeginAnimation(OpacityProperty, anim);
+        var transform = panel.RenderTransform as TranslateTransform;
+        if (transform is null)
+        {
+            transform = new TranslateTransform();
+            panel.RenderTransform = transform;
+        }
+        transform.X = 24;
+
+        var sb = new Storyboard();
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, panel);
+        Storyboard.SetTargetProperty(fade, new PropertyPath(UIElement.OpacityProperty));
+        sb.Children.Add(fade);
+
+        var slide = new DoubleAnimation(24, 0, TimeSpan.FromMilliseconds(280))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(slide, panel);
+        Storyboard.SetTargetProperty(slide, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.X)"));
+        sb.Children.Add(slide);
+        sb.Begin();
     }
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
