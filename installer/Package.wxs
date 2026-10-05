@@ -1,0 +1,68 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="PowerMonitor"
+           Manufacturer="Chromatic Studios"
+           Version="0.1.0.0"
+           UpgradeCode="4F2A6D3E-9B8C-4E1A-8F5D-7B2C3D4E5F6A"
+           Scope="perMachine">
+    
+    <SummaryInformation Description="Instalador oficial de PowerMonitor desarrollado por Chromatic Studios."
+                        Manufacturer="Chromatic Studios" />
+
+    <MajorUpgrade DowngradeErrorMessage="Una versión más reciente de PowerMonitor ya está instalada." />
+    
+    <MediaTemplate EmbedCab="yes" />
+    
+    <!-- Ícono del producto en Agregar o Quitar Programas y accesos directos -->
+    <Icon Id="PowerMonitorIcon" SourceFile="..\Power-Monitor.ico" />
+    <Property Id="ARPPRODUCTICON" Value="PowerMonitorIcon" />
+    <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
+
+    <!-- Estructura de directorios -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PowerMonitor" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="ApplicationShortcut" Guid="7C3E1B9A-5D2F-4A8E-9C0B-1F3E5A7B9C1D">
+        <Shortcut Id="ApplicationStartMenuShortcut"
+                  Name="PowerMonitor"
+                  Description="Monitoreo de hardware y consumo eléctrico en tiempo real"
+                  Target="[INSTALLFOLDER]PowerMonitor.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="PowerMonitorIcon" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\Chromatic Studios\PowerMonitor"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <!-- Agregar directorio de instalación a la variable de entorno PATH -->
+    <Component Id="EnvPath" Directory="INSTALLFOLDER" Guid="3E5A7B9C-1D7C-4A8E-9C0B-2F4A8E9C0B1F">
+      <Environment Id="PATH"
+                   Name="PATH"
+                   Value="[INSTALLFOLDER]"
+                   Permanent="no"
+                   Part="last"
+                   Action="set"
+                   System="yes" />
+      <CreateFolder />
+    </Component>
+
+    <!-- Archivos de la aplicación -->
+    <ComponentGroup Id="ProductFiles" Directory="INSTALLFOLDER">
+      <Files Include="..\bin\AppPublish\**" />
+    </ComponentGroup>
+
+    <!-- Features -->
+    <Feature Id="MainFeature" Title="PowerMonitor" Level="1">
+      <ComponentGroupRef Id="ProductFiles" />
+      <ComponentRef Id="ApplicationShortcut" />
+      <ComponentRef Id="EnvPath" />
+    </Feature>
+    
+  </Package>
+</Wix>

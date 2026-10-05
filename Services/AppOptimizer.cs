@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 
 namespace PowerMonitor.Services;
 
@@ -55,20 +55,9 @@ public static class AppOptimizer
             catch { }
         }
 
-        // Afinidad: mitad superior del CPU (E-cores) solo si hay ≥8 cores
-        int cores = Environment.ProcessorCount;
-        if (cores >= 8)
-        {
-            try
-            {
-                long mask = 0;
-                for (int i = cores / 2; i < cores; i++)
-                    mask |= 1L << i;
-                if (mask > 0)
-                    proc.ProcessorAffinity = new nint(mask);
-            }
-            catch { }
-        }
+        // EcoQoS (SetProcessInformation) se encarga de que Windows 11 asigne
+        // automáticamente el hilo a núcleos eficientes sin forzar máscaras rígidas
+        // que degradan el rendimiento en procesadores AMD Ryzen o no híbridos.
     }
 
     /// <summary>

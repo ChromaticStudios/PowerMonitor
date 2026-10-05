@@ -26,8 +26,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly ProcessWatcher _procWatcher = new();
     private readonly DiscordRpcService _discord;
     private readonly DispatcherTimer _uiTimer;
-    private readonly DispatcherTimer _statsTimer;  // ← Actualizar stats cada minuto
+    private readonly DispatcherTimer _statsTimer;
     private readonly string _configPath;
+    private HardwarePipeServer? _pipeServer;
 
     // ── Estado interno ────────────────────────────────────────────────────────
     private bool _reading;
@@ -37,37 +38,61 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private DateTime _suspendedUntil = DateTime.MinValue;
     private float _alertAccumMins = 0f;
     private bool _alertFired;
-    private int _tickCount = 0;
+    private float _cpuTempAccumSec = 0f;
+    private float _gpuTempAccumSec = 0f;
+    private bool _cpuTempAlertFired = false;
+    private bool _gpuTempAlertFired = false;
 
-    // ── Optimización de rendimiento ───────────────────────────────────────────
-    private bool _isWindowVisible = true;          // ← Pausa charts cuando minimizado
+    // ── Optimización ─────────────────────────────────────────────────────────
+    private bool _isWindowVisible = true;
     private DateTime _lastTopProcessUpdate = DateTime.MinValue;
-    private string _lastTopProcessName = "";       // ← Cache para TopProcess
-    private bool _historyLoaded = false;           // ← Lazy load historial
+    private string _currentTab = "Dashboard";
+
+    // Histórico: track de cuándo se cargó por última vez para refresh periódico
     private string _lastLoadedPeriod = "Hoy";
-    private string _currentTab = "Dashboard";      // ← Track tab actual para lazy rendering
+    private DateTime _lastHistoryLoad = DateTime.MinValue;
 
     public string CurrentTab
     {
         get => _currentTab;
-        set { Set(ref _currentTab, value); }
+        set
+        {
+            if (Set(ref _currentTab, value))
+            {
+                if (value == "Tiempo Real" && _config.ShowRealtimePanel)
+                {
+                    SyncRealtimeChartFromBuffer();
+                }
+                else if (value == "Histórico")
+                {
+                    LoadHistoricalChart(_selectedPeriod, force: true);
+                }
+            }
+        }
     }
 
     // ── Gráfico tiempo real ───────────────────────────────────────────────────
     private readonly ObservableCollection<DateTimePoint> _rtTotal = new();
     private readonly ObservableCollection<DateTimePoint> _rtCpu = new();
     private readonly ObservableCollection<DateTimePoint> _rtGpu = new();
-    private const int RT_MAX = 120;  // Exactamente 120 puntos = 2 minutos (1 por segundo)
+    private readonly ObservableCollection<DateTimePoint> _rtBasal = new();
+    private readonly List<(DateTime Time, float Total, float? Cpu, float? Gpu, float Basal)> _rtBuffer = new(RT_MAX);
+    private const int RT_MAX = 120; // 2 minutos a 1 punto/segundo
+
+    // ── Sesión en vivo (picos y valles) ──────────────────────────────────────
+    private float _sessionMaxWatts = 0f;
+    private float _sessionMinWatts = float.MaxValue;
 
     // ── Gráfico histórico ─────────────────────────────────────────────────────
     private readonly ObservableCollection<DateTimePoint> _histAvg = new();
     private readonly ObservableCollection<DateTimePoint> _histMin = new();
     private readonly ObservableCollection<DateTimePoint> _histMax = new();
 
-    // ── Callbacks hacia la View (evitan referencias directas) ─────────────────
     public Action? RequestMinimizeToTray { get; set; }
     public Action? RequestShowWindow { get; set; }
     public Action? RequestClose { get; set; }
+    public Action? RequestToggleOverlay { get; set; }
+    public event EventHandler<(string Title, string Message, bool IsWarning)>? ShowNotificationRequested;
 
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -79,15 +104,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _configPath = configPath;
         _reader = new HardwareReader(config);
         _discord = new DiscordRpcService(config);
-        // Restaurar estado de UltraSpecificPrecision y DiscordRpcEnabled
-        if (_config.UltraSpecificPrecision)
-            AppOptimizer.SetUltraSpecificPriority(true);
-        if (_config.DiscordRpcEnabled)
-            _discord.Enable();
+
+        if (config.SavedEmaWatts > 0)
+        {
+            _emaWatts = config.SavedEmaWatts;
+            _samplesCount = Math.Min(config.SavedEmaCount, 20);
+        }
+
+        if (_config.UltraSpecificPrecision) AppOptimizer.SetUltraSpecificPriority(true);
+        if (_config.DiscordRpcEnabled) _discord.Enable();
 
         GpuIncludedInCpu = !_reader.HasDiscreteGpu;
         GpuLabel = _reader.HasDiscreteGpu ? "GPU" : "GPU (iGPU)";
-        BasalDisplay = $"{_reader.BasalWatts:F0} W";
+        BasalDisplay = $"{_reader.BasalWatts:F2} W";
+        _basalDetail = _reader.BasalDetail;
 
         BuildChartSeries();
         BuildCommands();
@@ -99,7 +129,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _uiTimer.Tick += OnTick;
         _uiTimer.Start();
 
-        // ⚡ NUEVO: Timer para actualizar stats cada minuto (no solo una vez)
         _statsTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(60)
@@ -108,6 +137,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _statsTimer.Start();
 
         LoadHistoricalChart("Hoy");
+
+        if (_config.PipeServerEnabled)
+        {
+            _pipeServer = new HardwarePipeServer(
+                getSnapshot: () => _reader.ReadCurrentWatts(),
+                getUptime: () => UptimeDisplay,
+                getTopProcess: () => TopProcessDisplay);
+            _pipeServer.Start();
+        }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -115,55 +153,69 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     // ═════════════════════════════════════════════════════════════════════════
 
     private float _totalWatts;
-    public float TotalWatts { get => _totalWatts; private set => Set(ref _totalWatts, value); }
-
     private string _cpuDisplay = "---";
-    public string CpuDisplay { get => _cpuDisplay; private set => Set(ref _cpuDisplay, value); }
-
     private string _gpuDisplay = "---";
-    public string GpuDisplay { get => _gpuDisplay; private set => Set(ref _gpuDisplay, value); }
-
     private string _cpuTempDisplay = "---";
-    public string CpuTempDisplay { get => _cpuTempDisplay; private set => Set(ref _cpuTempDisplay, value); }
-
     private string _gpuTempDisplay = "---";
-    public string GpuTempDisplay { get => _gpuTempDisplay; private set => Set(ref _gpuTempDisplay, value); }
-
     private string _diskDisplay = "---";
-    public string DiskDisplay { get => _diskDisplay; private set => Set(ref _diskDisplay, value); }
-
     private string _basalDisplay = "---";
+    private string _topProcess = "---";
+    private string _uptime = "---";
+    private string _monthlyCost = "---";
+    private string _co2 = "---";
+    private bool _budgetExceeded;
+    private string _avgWatts = "---";
+    private string _lastSave = "Nunca";
+    private bool _isSuspended;
+    private string _status = "Activo";
+    private BasalBreakdown _basalDetail;
+
+    public float TotalWatts { get => _totalWatts; private set => Set(ref _totalWatts, value); }
+    public string CpuDisplay { get => _cpuDisplay; private set => Set(ref _cpuDisplay, value); }
+    public string GpuDisplay { get => _gpuDisplay; private set => Set(ref _gpuDisplay, value); }
+    public string CpuTempDisplay { get => _cpuTempDisplay; private set => Set(ref _cpuTempDisplay, value); }
+    public string GpuTempDisplay { get => _gpuTempDisplay; private set => Set(ref _gpuTempDisplay, value); }
+    public string DiskDisplay { get => _diskDisplay; private set => Set(ref _diskDisplay, value); }
     public string BasalDisplay { get => _basalDisplay; private set => Set(ref _basalDisplay, value); }
+    public string TopProcessDisplay { get => _topProcess; private set => Set(ref _topProcess, value); }
+    public string UptimeDisplay { get => _uptime; private set => Set(ref _uptime, value); }
+    public string MonthlyCostDisplay { get => _monthlyCost; private set => Set(ref _monthlyCost, value); }
+    public string Co2Display { get => _co2; private set => Set(ref _co2, value); }
+    public bool IsBudgetExceeded { get => _budgetExceeded; private set => Set(ref _budgetExceeded, value); }
+    public string AvgWattsDisplay { get => _avgWatts; private set => Set(ref _avgWatts, value); }
+    public string LastSaveDisplay { get => _lastSave; private set => Set(ref _lastSave, value); }
+    public bool IsSuspended { get => _isSuspended; set => Set(ref _isSuspended, value); }
+    public string StatusDisplay { get => _status; private set => Set(ref _status, value); }
+
+    public BasalBreakdown BasalDetail { get => _basalDetail; private set => Set(ref _basalDetail, value); }
+    public string DramDisplay => $"{_basalDetail.DramWatts:F2} W";
+    public string MotherboardDisplay => $"{_basalDetail.MotherboardWatts:F2} W";
+    public string FansDisplay => $"{_basalDetail.FansWatts:F2} W";
+    public string UsbDisplay => $"{_basalDetail.UsbWatts:F2} W";
+    public string MiscDisplay => $"{_basalDetail.MiscWatts:F2} W";
+    public string BasalTooltip =>
+        $"Desglose Basal Estimado:\n" +
+        $"• RAM (DRAM): {_basalDetail.DramWatts:F2} W\n" +
+        $"• Placa / Chipset: {_basalDetail.MotherboardWatts:F2} W\n" +
+        $"• Refrigeración / Fans: {_basalDetail.FansWatts:F2} W\n" +
+        $"• Periféricos USB: {_basalDetail.UsbWatts:F2} W\n" +
+        $"• Red / Audio / VRM: {_basalDetail.MiscWatts:F2} W\n" +
+        $"Total Basal: {_basalDetail.Total:F2} W";
+
+    private bool _isBasalExpanded = false;
+    public bool IsBasalExpanded
+    {
+        get => _isBasalExpanded;
+        set
+        {
+            if (Set(ref _isBasalExpanded, value))
+                OnPropertyChanged(nameof(BasalToggleHint));
+        }
+    }
+    public string BasalToggleHint => _isBasalExpanded ? "▲ Clic p/ ocultar" : "▼ Clic p/ desglose";
 
     public bool GpuIncludedInCpu { get; }
     public string GpuLabel { get; }
-
-    private string _topProcess = "---";
-    public string TopProcessDisplay { get => _topProcess; private set => Set(ref _topProcess, value); }
-
-    private string _uptime = "---";
-    public string UptimeDisplay { get => _uptime; private set => Set(ref _uptime, value); }
-
-    private string _monthlyCost = "---";
-    public string MonthlyCostDisplay { get => _monthlyCost; private set => Set(ref _monthlyCost, value); }
-
-    private string _co2 = "---";
-    public string Co2Display { get => _co2; private set => Set(ref _co2, value); }
-
-    private bool _budgetExceeded;
-    public bool IsBudgetExceeded { get => _budgetExceeded; private set => Set(ref _budgetExceeded, value); }
-
-    private string _avgWatts = "---";
-    public string AvgWattsDisplay { get => _avgWatts; private set => Set(ref _avgWatts, value); }
-
-    private string _lastSave = "Nunca";
-    public string LastSaveDisplay { get => _lastSave; private set => Set(ref _lastSave, value); }
-
-    private bool _isSuspended;
-    public bool IsSuspended { get => _isSuspended; set => Set(ref _isSuspended, value); }
-
-    private string _status = "Activo";
-    public string StatusDisplay { get => _status; private set => Set(ref _status, value); }
 
     // ═════════════════════════════════════════════════════════════════════════
     // Propiedades GRÁFICOS
@@ -180,7 +232,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedPeriod
     {
         get => _selectedPeriod;
-        set { if (Set(ref _selectedPeriod, value)) LoadHistoricalChart(value); }
+        set { if (Set(ref _selectedPeriod, value)) LoadHistoricalChart(value, force: true); }
     }
 
     private string _periodMin = "---", _periodMax = "---", _periodAvg = "---";
@@ -198,46 +250,28 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _config.PollingIntervalMinutes = value; OnPropertyChanged(); _config.Save(_configPath); }
     }
 
-    public bool DeveloperMode
+    public bool PipeServerEnabled
     {
-        get => _config.DeveloperMode;
-        set { _config.DeveloperMode = value; OnPropertyChanged(); _config.Save(_configPath); }
-    }
+        get => _config.PipeServerEnabled;
+        set
+        {
+            _config.PipeServerEnabled = value;
+            OnPropertyChanged();
+            _config.Save(_configPath);
 
-    public int CustomPollingSeconds
-    {
-        get => _config.CustomPollingSeconds;
-        set { _config.CustomPollingSeconds = Math.Clamp(value, 10, 1800); OnPropertyChanged(); _config.Save(_configPath); }
-    }
-
-    public bool UseCustomPollingSeconds
-    {
-        get => _config.UseCustomPollingSeconds;
-        set { _config.UseCustomPollingSeconds = value; OnPropertyChanged(); _config.Save(_configPath); }
-    }
-
-    public int UiRefreshIntervalSeconds
-    {
-        get => _config.UiRefreshIntervalSeconds;
-        set { _config.UiRefreshIntervalSeconds = Math.Clamp(value, 1, 10); OnPropertyChanged(); _config.Save(_configPath); }
-    }
-
-    public int HighAccuracySamples
-    {
-        get => _config.HighAccuracySamples;
-        set { _config.HighAccuracySamples = Math.Clamp(value, 1, 20); OnPropertyChanged(); _config.Save(_configPath); }
-    }
-
-    public float CpuTdpWatts
-    {
-        get => _config.CpuTdpWatts;
-        set { _config.CpuTdpWatts = Math.Clamp(value, 1f, 1000f); OnPropertyChanged(); _config.Save(_configPath); }
-    }
-
-    public PsuEfficiency SelectedPsuEfficiency
-    {
-        get => _config.PsuEfficiency;
-        set { _config.PsuEfficiency = value; OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+            if (value)
+            {
+                _pipeServer ??= new HardwarePipeServer(
+                    () => _reader.ReadCurrentWatts(),
+                    () => UptimeDisplay,
+                    () => TopProcessDisplay);
+                _pipeServer.Start();
+            }
+            else
+            {
+                _pipeServer?.Stop();
+            }
+        }
     }
 
     public AccuracyMode SelectedAccuracy
@@ -245,23 +279,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _config.Accuracy;
         set
         {
-            _config.Accuracy = value;
-            OnPropertyChanged();
-            _config.Save(_configPath);
-            AppOptimizer.SetHighAccuracyPriority(
-                value is AccuracyMode.Alta or AccuracyMode.MuyAlta);
+            _config.Accuracy = value; OnPropertyChanged(); _config.Save(_configPath);
+            AppOptimizer.SetHighAccuracyPriority(value is AccuracyMode.Alta or AccuracyMode.MuyAlta or AccuracyMode.UltraAlta);
         }
     }
 
     public bool UltraSpecificPrecision
     {
         get => _config.UltraSpecificPrecision;
-        set 
-        { 
-            _config.UltraSpecificPrecision = value;
-            OnPropertyChanged();
-            _config.Save(_configPath);
-            // ⚡ Actualizar prioridad según modo
+        set
+        {
+            _config.UltraSpecificPrecision = value; OnPropertyChanged(); _config.Save(_configPath);
             AppOptimizer.SetUltraSpecificPriority(value);
         }
     }
@@ -269,13 +297,30 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public float PricePerKwh
     {
         get => _config.PricePerKwh;
-        set { _config.PricePerKwh = value; OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+        set
+        {
+            _config.PricePerKwh = Math.Max(0f, value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PriceDisplay));
+            RefreshCost();
+            _config.Save(_configPath);
+        }
     }
+
+    public string PriceDisplay =>
+        _config.PricePerKwh <= 0f ? "Desactivado" : $"{_config.CurrencySymbol} {_config.PricePerKwh:F2}";
 
     public string CurrencySymbol
     {
         get => _config.CurrencySymbol;
-        set { _config.CurrencySymbol = value; OnPropertyChanged(); _config.Save(_configPath); }
+        set
+        {
+            _config.CurrencySymbol = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PriceDisplay));
+            RefreshCost();
+            _config.Save(_configPath);
+        }
     }
 
     public bool ShowCostPanel
@@ -284,10 +329,58 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _config.ShowCostPanel = value; OnPropertyChanged(); _config.Save(_configPath); }
     }
 
+    public bool UseTieredPricing
+    {
+        get => _config.UseTieredPricing;
+        set { _config.UseTieredPricing = value; OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+    }
+
+    public float Tier1ThresholdKwh
+    {
+        get => _config.Tier1ThresholdKwh;
+        set { _config.Tier1ThresholdKwh = Math.Max(10f, value); OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+    }
+
+    public float Tier2PricePerKwh
+    {
+        get => _config.Tier2PricePerKwh;
+        set { _config.Tier2PricePerKwh = Math.Max(0f, value); OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+    }
+
+    public bool TempAlertEnabled
+    {
+        get => _config.TempAlertEnabled;
+        set { _config.TempAlertEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float CpuTempAlertC
+    {
+        get => _config.CpuTempAlertC;
+        set { _config.CpuTempAlertC = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float GpuTempAlertC
+    {
+        get => _config.GpuTempAlertC;
+        set { _config.GpuTempAlertC = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public int TempAlertDurationSec
+    {
+        get => _config.TempAlertDurationSec;
+        set { _config.TempAlertDurationSec = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
     public float? MonthlyBudget
     {
         get => _config.MonthlyBudget;
-        set { _config.MonthlyBudget = value; OnPropertyChanged(); _config.Save(_configPath); }
+        set
+        {
+            _config.MonthlyBudget = (value.HasValue && value.Value > 0f) ? value.Value : null;
+            OnPropertyChanged();
+            RefreshCost();
+            _config.Save(_configPath);
+        }
     }
 
     public float AlertThresholdWatts
@@ -305,16 +398,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool DiscordRpcEnabled
     {
         get => _config.DiscordRpcEnabled;
-        set 
-        { 
-            _config.DiscordRpcEnabled = value;
-            OnPropertyChanged();
-            _config.Save(_configPath);
-            // Activar/desactivar servicio
-            if (value)
-                _discord.Enable();
-            else
-                _discord.Disable();
+        set
+        {
+            _config.DiscordRpcEnabled = value; OnPropertyChanged(); _config.Save(_configPath);
+            if (value) _discord.Enable(); else _discord.Disable();
         }
     }
 
@@ -357,12 +444,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool AutoStartEnabled
     {
         get => _config.AutoStartEnabled;
-        set 
-        { 
-            _config.AutoStartEnabled = value; 
+        set
+        {
+            _config.AutoStartEnabled = value;
             PowerMonitor.Helpers.SystemHelper.SetAutoStart(value);
-            OnPropertyChanged(); 
-            _config.Save(_configPath); 
+            OnPropertyChanged(); _config.Save(_configPath);
         }
     }
 
@@ -375,13 +461,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool AlwaysOnTop
     {
         get => _config.AlwaysOnTop;
-        set { _config.AlwaysOnTop = value; OnPropertyChanged(); AlwaysOnTopChanged?.Invoke(this, value); }
+        set
+        {
+            _config.AlwaysOnTop = value;
+            OnPropertyChanged();
+            AlwaysOnTopChanged?.Invoke(this, value);
+            _config.Save(_configPath);
+        }
     }
 
     public bool MinimizeToTray
     {
         get => _config.MinimizeToTray;
         set { _config.MinimizeToTray = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public bool ShowRealtimePanel
+    {
+        get => _config.ShowRealtimePanel;
+        set { _config.ShowRealtimePanel = value; OnPropertyChanged(); _config.Save(_configPath); }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -395,6 +493,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand SelectPeriodCommand { get; private set; } = null!;
     public RelayCommand SuspendCommand { get; private set; } = null!;
     public RelayCommand ResumeCommand { get; private set; } = null!;
+    public RelayCommand ToggleOverlayCommand { get; private set; } = null!;
+    public RelayCommand CleanupDbCommand { get; private set; } = null!;
+    public RelayCommand ToggleBasalExpandedCommand { get; private set; } = null!;
+    public RelayCommand CopyCurrentWattsCommand { get; private set; } = null!;
+
+    private bool _isGamingDetected = false;
 
     private void BuildCommands()
     {
@@ -413,14 +517,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             };
             if (dlg.ShowDialog() == true)
             {
-                // Determinar período a exportar según la selección actual
                 int lastDays = SelectedPeriod == "Semana" ? 7 : SelectedPeriod == "Mes" ? 30 : 1;
                 _repo.ExportCsv(dlg.FileName, lastDays, _config.GetCurrentPrice(), _config.CurrencySymbol);
-                System.Windows.MessageBox.Show(
-                    $"Exportado:\n{dlg.FileName}",
-                    "PowerMonitor",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                ShowNotificationRequested?.Invoke(this, ("Exportación Exitosa", $"Archivo generado en:\n{dlg.FileName}", false));
             }
         });
 
@@ -432,9 +531,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SuspendCommand = new RelayCommand(p =>
         {
             int minutes = p is string s && int.TryParse(s, out var m) ? m : 0;
-            _suspendedUntil = minutes > 0
-                ? DateTime.Now.AddMinutes(minutes)
-                : DateTime.MaxValue;
+            _suspendedUntil = minutes > 0 ? DateTime.Now.AddMinutes(minutes) : DateTime.MaxValue;
             IsSuspended = true;
             StatusDisplay = minutes > 0 ? $"Suspendido {minutes} min" : "Suspendido";
         });
@@ -445,6 +542,26 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             IsSuspended = false;
             StatusDisplay = "Activo";
         });
+
+        ToggleOverlayCommand = new RelayCommand(() => RequestToggleOverlay?.Invoke());
+
+        CleanupDbCommand = new RelayCommand(() =>
+        {
+            int deleted = _db.CleanupOldReadings(90);
+            ShowNotificationRequested?.Invoke(this, ("Mantenimiento de BD", $"Se purgaron {deleted} lecturas antiguas (>90 días) y se optimizó la base de datos.", false));
+        });
+
+        ToggleBasalExpandedCommand = new RelayCommand(() => IsBasalExpanded = !IsBasalExpanded);
+
+        CopyCurrentWattsCommand = new RelayCommand(() =>
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText($"{TotalWatts:F2} W");
+                ShowNotificationRequested?.Invoke(this, ("PowerMonitor", $"Copiado al portapapeles: {TotalWatts:F2} W", false));
+            }
+            catch { }
+        });
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -454,18 +571,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private async void OnTick(object? sender, EventArgs e)
     {
         if (_reading) return;
-
-        // ⚡ OPTIMIZACIÓN: No procesar si la app no está visible
-        if (!_isWindowVisible)
-        {
-            // Solo actualizar uptime y suspensión, ignorar charts/DB
-            UptimeDisplay = TimeSpan.FromMilliseconds(Environment.TickCount64)
-                                    .ToString(@"d\d\ hh\:mm\:ss");
-            return;
-        }
-
         _reading = true;
-        _tickCount++;
 
         try
         {
@@ -483,7 +589,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             var snap = await Task.Run(() => _reader.ReadCurrentWatts());
 
-            // EMA suave (α=0.05) → el costo no salta con picos momentáneos
+            // Track picos y valles de la sesión viva
+            if (snap.TotalWatts > 0f)
+            {
+                _sessionMaxWatts = Math.Max(_sessionMaxWatts, snap.TotalWatts);
+                if (_sessionMinWatts == float.MaxValue) _sessionMinWatts = snap.TotalWatts;
+                else _sessionMinWatts = Math.Min(_sessionMinWatts, snap.TotalWatts);
+            }
+
+            // EMA suave (α=0.05) — costo no salta con picos momentáneos
             if (_samplesCount < 20)
                 _emaWatts = (_emaWatts * _samplesCount + snap.TotalWatts) / ++_samplesCount;
             else
@@ -491,28 +605,37 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             ApplySnapshot(snap);
 
-            // ⚡ Mantener buffer de tiempo real SIEMPRE, aunque no se renderice
-            UpdateRealtimeChart(snap);
-            // Solo actualizar UI si estamos en la pestaña
-            if (_currentTab == "Tiempo Real")
-            {
-                // Notificar a la UI para refrescar (puede ser un evento o property changed)
-                OnPropertyChanged(nameof(RealtimeSeries));
-            }
+            // Buffer liviano en memoria y actualización de gráfica solo si la pestaña está activa y visible
+            RecordRealtimePoint(snap);
 
-            // ⚡ OPTIMIZACIÓN: Cache TopProcess con debounce (solo cada 3s)
+            // TopProcess con debounce (cada 3s)
             if ((DateTime.Now - _lastTopProcessUpdate).TotalSeconds >= 3)
             {
                 (string pname, double ppct) = _procWatcher.GetTopProcess();
                 TopProcessDisplay = ppct > 1 ? $"{pname} ({ppct:F0}%)" : "Ocioso";
-                _lastTopProcessName = pname;
                 _lastTopProcessUpdate = DateTime.Now;
+
+                if (_config.GamingModeAutoDetect)
+                {
+                    string? game = _procWatcher.DetectedGame;
+                    if (!string.IsNullOrEmpty(game) && !_isGamingDetected)
+                    {
+                        _isGamingDetected = true;
+                        ShowNotificationRequested?.Invoke(this, (
+                            "🎮 Modo Gaming Detectado",
+                            $"Juego activo: {game}. Optimizando lecturas para 0% impacto de FPS.",
+                            false));
+                    }
+                    else if (string.IsNullOrEmpty(game) && _isGamingDetected)
+                    {
+                        _isGamingDetected = false;
+                    }
+                }
             }
 
             // Guardar en DB según intervalo configurado
             if ((DateTime.Now - _lastDbSave).TotalMinutes >= _config.PollingIntervalMinutes)
             {
-                // ✅ BIEN (el parámetro se llama Mode)
                 var reading = new PowerReading(
                     Timestamp: DateTime.Now,
                     CpuWatts: snap.CpuWatts,
@@ -528,50 +651,59 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             CheckAlert(snap.TotalWatts);
+            CheckTempAlert(snap.CpuTempC, snap.GpuTempC);
 
-            // ⚡ Actualizar Discord Rich Presence
             float cost = (_emaWatts / 1000f * 24f * 30f) * _config.GetCurrentPrice();
             _discord.Update(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, cost);
         }
         finally { _reading = false; }
     }
 
-    /// <summary>Llamar cuando la ventana cambia de visible a oculta (o viceversa).</summary>
     public void SetWindowVisibility(bool isVisible)
     {
         _isWindowVisible = isVisible;
-        if (!isVisible) return; // Si se oculta, no hacer nada más
-
-        // Si se muestra nuevamente, asegurarse de que la UI se actualice
-        UpdateRealtimeChart(new SensorSnapshot(null, null, 0, 0, null, null, false, "", ""));
     }
 
     private void ApplySnapshot(in SensorSnapshot s)
     {
         TotalWatts = s.TotalWatts;
-        CpuDisplay = s.CpuWatts.HasValue ? $"{s.CpuWatts.Value:F1} W" : "N/D";
+        CpuDisplay = s.CpuWatts.HasValue ? $"{s.CpuWatts.Value:F2} W" : "N/D";
         CpuTempDisplay = s.CpuTempC.HasValue ? $"{s.CpuTempC.Value:F0}°C" : "N/D";
-        DiskDisplay = $"{s.DiskWatts:F1} W";
-        BasalDisplay = $"{s.BasalWatts:F0} W";
+        DiskDisplay = $"{s.DiskWatts:F2} W";
+        BasalDisplay = $"{s.BasalWatts:F2} W";
         GpuDisplay = s.GpuIncludedInCpu ? "En CPU (RAPL)"
-                     : s.GpuWatts.HasValue ? $"{s.GpuWatts.Value:F1} W" : "N/D";
-        GpuTempDisplay = s.GpuIncludedInCpu ? "En CPU" 
-                         : s.GpuTempC.HasValue ? $"{s.GpuTempC.Value:F0}°C" : "N/D";
+                          : s.GpuWatts.HasValue ? $"{s.GpuWatts.Value:F2} W" : "N/D";
+        GpuTempDisplay = s.GpuIncludedInCpu ? "En CPU"
+                          : s.GpuTempC.HasValue ? $"{s.GpuTempC.Value:F0}°C" : "N/D";
+
+        BasalDetail = s.BasalDetail;
+        OnPropertyChanged(nameof(DramDisplay));
+        OnPropertyChanged(nameof(MotherboardDisplay));
+        OnPropertyChanged(nameof(FansDisplay));
+        OnPropertyChanged(nameof(UsbDisplay));
+        OnPropertyChanged(nameof(MiscDisplay));
+        OnPropertyChanged(nameof(BasalTooltip));
+
         RefreshCost();
     }
 
     private void RefreshCost()
     {
         if (_emaWatts <= 0) return;
-
-        float price = _config.GetCurrentPrice();
         float kwhMes = _emaWatts / 1000f * 24f * 30f;
-        float costoMes = kwhMes * price;
-
-        MonthlyCostDisplay = $"{costoMes:N0} {_config.CurrencySymbol}";
         Co2Display = $"{kwhMes * _config.Co2FactorKgPerKwh:F1} kg CO₂/mes";
         AvgWattsDisplay = $"Prom: {_emaWatts:F1} W";
-        IsBudgetExceeded = _config.MonthlyBudget.HasValue && costoMes > _config.MonthlyBudget.Value;
+
+        if (_config.PricePerKwh <= 0f)
+        {
+            MonthlyCostDisplay = "Desactivado";
+            IsBudgetExceeded = false;
+            return;
+        }
+
+        float costoMes = _config.CalculateMonthlyCost(kwhMes);
+        MonthlyCostDisplay = $"{costoMes:N0} {_config.CurrencySymbol}";
+        IsBudgetExceeded = _config.MonthlyBudget.HasValue && _config.MonthlyBudget.Value > 0f && costoMes > _config.MonthlyBudget.Value;
     }
 
     private void CheckAlert(float watts)
@@ -583,19 +715,65 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_alertFired && _alertAccumMins >= _config.AlertDurationMinutes)
             {
                 _alertFired = true;
-                System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    System.Windows.MessageBox.Show(
-                        $"⚠  Consumo elevado sostenido: {watts:F0} W\n" +
-                        $"Superando {_config.AlertThresholdWatts:F0} W por {_config.AlertDurationMinutes}+ min.",
-                        "PowerMonitor — Alerta",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning));
+                ShowNotificationRequested?.Invoke(this, (
+                    "PowerMonitor — Alerta de Consumo",
+                    $"⚠ Consumo elevado sostenido: {watts:F0} W superando {_config.AlertThresholdWatts:F0} W por {_config.AlertDurationMinutes}+ min.",
+                    true));
             }
         }
         else
         {
             _alertAccumMins = 0;
             _alertFired = false;
+        }
+    }
+
+    private void CheckTempAlert(float? cpuTemp, float? gpuTemp)
+    {
+        if (!_config.TempAlertEnabled) return;
+
+        // CPU
+        if (cpuTemp.HasValue)
+        {
+            if (cpuTemp.Value >= _config.CpuTempAlertC)
+            {
+                _cpuTempAccumSec += 1f;
+                if (!_cpuTempAlertFired && _cpuTempAccumSec >= _config.TempAlertDurationSec)
+                {
+                    _cpuTempAlertFired = true;
+                    ShowNotificationRequested?.Invoke(this, (
+                        "PowerMonitor — Temperatura CPU",
+                        $"🌡 CPU sobrecalentada: {cpuTemp.Value:F0}°C por {_config.TempAlertDurationSec}+ s.",
+                        true));
+                }
+            }
+            else
+            {
+                _cpuTempAccumSec = 0f;
+                _cpuTempAlertFired = false;
+            }
+        }
+
+        // GPU
+        if (gpuTemp.HasValue && _reader.HasDiscreteGpu)
+        {
+            if (gpuTemp.Value >= _config.GpuTempAlertC)
+            {
+                _gpuTempAccumSec += 1f;
+                if (!_gpuTempAlertFired && _gpuTempAccumSec >= _config.TempAlertDurationSec)
+                {
+                    _gpuTempAlertFired = true;
+                    ShowNotificationRequested?.Invoke(this, (
+                        "PowerMonitor — Temperatura GPU",
+                        $"🌡 GPU sobrecalentada: {gpuTemp.Value:F0}°C por {_config.TempAlertDurationSec}+ s.",
+                        true));
+                }
+            }
+            else
+            {
+                _gpuTempAccumSec = 0f;
+                _gpuTempAlertFired = false;
+            }
         }
     }
 
@@ -608,38 +786,51 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var colTotal = SKColor.Parse("#58A6FF");
         var colCpu = SKColor.Parse("#3FB950");
         var colGpu = SKColor.Parse("#F78166");
+        var colBasal = SKColor.Parse("#D29922");
         var colGrid = SKColor.Parse("#21262D");
         var colLabel = SKColor.Parse("#8B949E");
 
-        // ── Tiempo real ──────────────────────────────────────────────────────
         RealtimeSeries = new ISeries[]
         {
             new LineSeries<DateTimePoint>
             {
-                Name         = "Total",
-                Values       = _rtTotal,
-                Fill         = new SolidColorPaint(colTotal.WithAlpha(25)),
-                Stroke       = new SolidColorPaint(colTotal) { StrokeThickness = 2 },
-                GeometrySize = 0,
-                AnimationsSpeed = TimeSpan.Zero,
+                Name                  = "Total",
+                Values                = _rtTotal,
+                Fill                  = new SolidColorPaint(colTotal.WithAlpha(25)),
+                Stroke                = new SolidColorPaint(colTotal) { StrokeThickness = 2 },
+                GeometrySize          = 0,
+                AnimationsSpeed       = TimeSpan.Zero,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:F2} W",
             },
             new LineSeries<DateTimePoint>
             {
-                Name         = "CPU",
-                Values       = _rtCpu,
-                Fill         = null,
-                Stroke       = new SolidColorPaint(colCpu) { StrokeThickness = 2f },
-                GeometrySize = 0,
-                AnimationsSpeed = TimeSpan.Zero,
+                Name                  = "CPU",
+                Values                = _rtCpu,
+                Fill                  = null,
+                Stroke                = new SolidColorPaint(colCpu) { StrokeThickness = 2f },
+                GeometrySize          = 0,
+                AnimationsSpeed       = TimeSpan.Zero,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:F2} W",
             },
             new LineSeries<DateTimePoint>
             {
-                Name         = "GPU",
-                Values       = _rtGpu,
-                Fill         = null,
-                Stroke       = new SolidColorPaint(colGpu) { StrokeThickness = 2f },
-                GeometrySize = 0,
-                AnimationsSpeed = TimeSpan.Zero,
+                Name                  = "GPU",
+                Values                = _rtGpu,
+                Fill                  = null,
+                Stroke                = new SolidColorPaint(colGpu) { StrokeThickness = 2f },
+                GeometrySize          = 0,
+                AnimationsSpeed       = TimeSpan.Zero,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:F2} W",
+            },
+            new LineSeries<DateTimePoint>
+            {
+                Name                  = "Basal",
+                Values                = _rtBasal,
+                Fill                  = null,
+                Stroke                = new SolidColorPaint(colBasal) { StrokeThickness = 1.5f },
+                GeometrySize          = 0,
+                AnimationsSpeed       = TimeSpan.Zero,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:F2} W",
             },
         };
 
@@ -662,47 +853,50 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 LabelsPaint     = new SolidColorPaint(colLabel),
                 TextSize        = 10,
                 SeparatorsPaint = new SolidColorPaint(colGrid),
+                Labeler         = v => $"{v:F0} W",
             }
         };
 
-        // ── Histórico ────────────────────────────────────────────────────────
         HistoricalSeries = new ISeries[]
         {
             new LineSeries<DateTimePoint>
             {
-                Name         = "Promedio",
-                Values       = _histAvg,
-                Fill         = new SolidColorPaint(colTotal.WithAlpha(20)),
-                Stroke       = new SolidColorPaint(colTotal) { StrokeThickness = 2 },
-                GeometrySize = 10,
-                GeometryFill = new SolidColorPaint(colTotal), // Azul
-                GeometryStroke = null,
+                Name                  = "Promedio",
+                Values                = _histAvg,
+                Fill                  = new SolidColorPaint(colTotal.WithAlpha(20)),
+                Stroke                = new SolidColorPaint(colTotal) { StrokeThickness = 2 },
+                GeometrySize          = 6,
+                GeometryFill          = new SolidColorPaint(colTotal),
+                GeometryStroke        = null,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:F2} W",
             },
             new LineSeries<DateTimePoint>
             {
-                Name         = "Mínimo",
-                Values       = _histMin,
-                Fill         = null,
-                Stroke       = new SolidColorPaint(colCpu) { StrokeThickness = 2f },
-                GeometrySize = 10,
-                GeometryFill = new SolidColorPaint(colCpu), // Verde
-                GeometryStroke = null,
+                Name                  = "Mínimo",
+                Values                = _histMin,
+                Fill                  = null,
+                Stroke                = new SolidColorPaint(colCpu) { StrokeThickness = 1.5f },
+                GeometrySize          = 4,
+                GeometryFill          = new SolidColorPaint(colCpu),
+                GeometryStroke        = null,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:F2} W",
             },
             new LineSeries<DateTimePoint>
             {
-                Name         = "Máximo",
-                Values       = _histMax,
-                Fill         = null,
-                Stroke       = new SolidColorPaint(colGpu) { StrokeThickness = 2f },
-                GeometrySize = 10,
-                GeometryFill = new SolidColorPaint(colGpu), // Rojo
-                GeometryStroke = null,
+                Name                  = "Máximo",
+                Values                = _histMax,
+                Fill                  = null,
+                Stroke                = new SolidColorPaint(colGpu) { StrokeThickness = 1.5f },
+                GeometrySize          = 4,
+                GeometryFill          = new SolidColorPaint(colGpu),
+                GeometryStroke        = null,
+                YToolTipLabelFormatter = point => $"{point.Coordinate.PrimaryValue:F2} W",
             },
         };
 
         HistoricalXAxes = new Axis[]
         {
-            new DateTimeAxis(TimeSpan.FromHours(1), d => d.ToString("dd/MM HH:mm"))
+            new DateTimeAxis(TimeSpan.FromHours(1), d => d.ToString("HH:mm"))
             {
                 LabelsPaint     = new SolidColorPaint(colLabel),
                 TextSize        = 10,
@@ -714,31 +908,61 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             new Axis
             {
-                // Se ajusta al cargar datos (Hoy/Semana/Mes) usando min/max del período.
                 MinLimit        = 0,
                 LabelsPaint     = new SolidColorPaint(colLabel),
                 TextSize        = 10,
                 SeparatorsPaint = new SolidColorPaint(colGrid),
+                Labeler         = v => $"{v:F0} W",
             }
         };
+    }
+
+    private void RecordRealtimePoint(in SensorSnapshot s)
+    {
+        var now = DateTime.Now;
+        if (_rtBuffer.Count >= RT_MAX) _rtBuffer.RemoveAt(0);
+        _rtBuffer.Add((now, s.TotalWatts, s.CpuWatts, s.GpuWatts, s.BasalWatts));
+
+        if (_config.ShowRealtimePanel && _isWindowVisible && _currentTab == "Tiempo Real")
+        {
+            UpdateRealtimeChart(s);
+        }
+    }
+
+    private void SyncRealtimeChartFromBuffer()
+    {
+        _rtTotal.Clear();
+        _rtCpu.Clear();
+        _rtGpu.Clear();
+        _rtBasal.Clear();
+
+        foreach (var (t, total, cpu, gpu, basal) in _rtBuffer)
+        {
+            _rtTotal.Add(new DateTimePoint(t, total));
+            _rtCpu.Add(new DateTimePoint(t, cpu ?? 0f));
+            _rtGpu.Add(new DateTimePoint(t, gpu ?? 0f));
+            _rtBasal.Add(new DateTimePoint(t, basal));
+        }
+
+        if (_rtTotal.Count > 0 && RealtimeYAxes.Length > 0)
+        {
+            float maxVisible = (float)_rtTotal.Max(p => p.Value ?? 0.0);
+            RealtimeYAxes[0].MaxLimit = Math.Max(120f, maxVisible * 1.25f);
+        }
     }
 
     private void UpdateRealtimeChart(in SensorSnapshot s)
     {
         var now = DateTime.Now;
 
-        // ⚡ OPTIMIZACIÓN DE RAM: Reutilización de instancias (Object Pooling)
-        // En lugar de crear un 'new DateTimePoint' cada segundo, tomamos el que sale 
-        // por la izquierda, lo actualizamos y lo metemos por la derecha.
         void AddOrReuse(ObservableCollection<DateTimePoint> col, float? v)
         {
             if (col.Count >= RT_MAX)
             {
-                var first = col[0];
-                col.RemoveAt(0);
-                first.DateTime = now;
-                first.Value = v ?? 0f;
-                col.Add(first);
+                col.Move(0, col.Count - 1);
+                var last = col[col.Count - 1];
+                last.DateTime = now;
+                last.Value = v ?? 0f;
             }
             else
             {
@@ -749,52 +973,45 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         AddOrReuse(_rtTotal, s.TotalWatts);
         AddOrReuse(_rtCpu, s.CpuWatts);
         AddOrReuse(_rtGpu, s.GpuWatts);
+        AddOrReuse(_rtBasal, s.BasalWatts);
 
-        // ⚡ OPTIMIZACIÓN: Auto-escala dinámico para evitar el límite de 90W
-        // Calculamos el máximo actual de las 3 series en el buffer de 120 segundos
-        float maxVisible = 0;
-        if (_rtTotal.Count > 0)
+        if (_rtTotal.Count > 0 && RealtimeYAxes.Length > 0)
         {
-            float m = (float)_rtTotal.Max(p => p.Value ?? 0.0);
-            if (m > maxVisible) maxVisible = m;
-        }
-
-        // Ajustar el eje Y con un 15% de margen superior, mínimo 100W para que no baile tanto
-        if (RealtimeYAxes.Length > 0)
-        {
-            RealtimeYAxes[0].MaxLimit = Math.Max(120f, maxVisible * 1.25f); // Más aire arriba
-            OnPropertyChanged(nameof(RealtimeYAxes)); // ⚡ Forzar actualización de escala
+            float maxVisible = (float)_rtTotal.Max(p => p.Value ?? 0.0);
+            RealtimeYAxes[0].MaxLimit = Math.Max(120f, maxVisible * 1.25f);
         }
     }
 
-    private void LoadHistoricalChart(string period)
+    private void LoadHistoricalChart(string period, bool force = false)
     {
-        // ⚡ OPTIMIZACIÓN: Lazy load - no recargar si ya está cargado el mismo período
-        if (_historyLoaded && _lastLoadedPeriod == period)
-            return; // Ya está en memoria
+        bool sameRecent = _lastLoadedPeriod == period &&
+                          (DateTime.Now - _lastHistoryLoad).TotalMinutes < 5;
+        if (!force && sameRecent) return;
 
         _lastLoadedPeriod = period;
-        _historyLoaded = true;
+        _lastHistoryLoad = DateTime.Now;
 
         var data = period switch
         {
             "Semana" => _repo.GetWeekChart(),
             "Mes" => _repo.GetMonthChart(),
+            "Año" => _repo.GetYearChart(),
             _ => _repo.GetTodayChart()
         };
         var stats = period switch
         {
             "Semana" => _repo.GetWeekStats(),
             "Mes" => _repo.GetMonthStats(),
+            "Año" => _repo.GetYearStats(),
             _ => _repo.GetTodayStats()
         };
 
         _histAvg.Clear(); _histMin.Clear(); _histMax.Clear();
-        
-        // ⚡ FIX: Filtrar datos para no mostrar días pasados en el punto actual
-        var limitDate = period == "Hoy" ? DateTime.Today : 
-                        period == "Semana" ? DateTime.Today.AddDays(-7) : 
-                        DateTime.Today.AddDays(-30);
+
+        var limitDate = period == "Hoy" ? DateTime.Today :
+                        period == "Semana" ? DateTime.Today.AddDays(-7) :
+                        period == "Año" ? DateTime.Today.AddDays(-365) :
+                                             DateTime.Today.AddDays(-30);
 
         foreach (var p in data)
         {
@@ -804,67 +1021,62 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _histMax.Add(new DateTimePoint(p.Time, p.MaxWatts));
         }
 
-        // ⚡ Actualizar axis X según el período (mostrar solo hora en "Hoy", solo día en Semana/Mes)
+        if (period == "Hoy" && _sessionMaxWatts > 0)
+        {
+            if (_histMax.Count == 0)
+            {
+                _histAvg.Add(new DateTimePoint(DateTime.Now, _emaWatts));
+                _histMin.Add(new DateTimePoint(DateTime.Now, _sessionMinWatts < float.MaxValue ? _sessionMinWatts : _emaWatts));
+                _histMax.Add(new DateTimePoint(DateTime.Now, _sessionMaxWatts));
+            }
+            else if (_histMax[^1].Value < _sessionMaxWatts)
+            {
+                _histMax[^1].Value = _sessionMaxWatts;
+            }
+        }
+
         UpdateHistoricalXAxis(period);
 
-        if (stats.Count > 0)
+        if (stats.Count > 0 || (period == "Hoy" && _sessionMaxWatts > 0))
         {
-            PeriodAvg = $"{stats.AvgWatts:F1} W";
-            PeriodMin = $"{stats.MinWatts:F1} W";
-            PeriodMax = $"{stats.MaxWatts:F1} W";
+            float avgVal = stats.Count > 0 ? stats.AvgWatts : _emaWatts;
+            float minVal = stats.Count > 0 ? stats.MinWatts : (_sessionMinWatts < float.MaxValue ? _sessionMinWatts : 0f);
+            float maxVal = stats.Count > 0 ? stats.MaxWatts : _sessionMaxWatts;
 
-            // ✅ Autoscale eje Y usando min/max de los buckets del gráfico (no de stats globales)
-            // Esto evita el “sobredimensionado” cuando hay outliers en lecturas individuales.
-            double minD = double.MaxValue;
-            double maxD = double.MinValue;
-
-            foreach (var p in _histMin)
+            if (period == "Hoy")
             {
-                if (!p.Value.HasValue) continue;
-                var v = p.Value.Value;
-                if (v < minD) minD = v;
-                if (v > maxD) maxD = v;
-            }
-            foreach (var p in _histMax)
-            {
-                if (!p.Value.HasValue) continue;
-                var v = p.Value.Value;
-                if (v < minD) minD = v;
-                if (v > maxD) maxD = v;
-            }
-            foreach (var p in _histAvg)
-            {
-                if (!p.Value.HasValue) continue;
-                var v = p.Value.Value;
-                if (v < minD) minD = v;
-                if (v > maxD) maxD = v;
+                if (_sessionMaxWatts > maxVal) maxVal = _sessionMaxWatts;
+                if (_sessionMinWatts > 0 && _sessionMinWatts < minVal) minVal = _sessionMinWatts;
             }
 
-            if (minD == double.MaxValue || maxD == double.MinValue)
+            PeriodAvg = $"{avgVal:F2} W";
+            PeriodMin = $"{minVal:F2} W";
+            PeriodMax = $"{maxVal:F2} W";
+
+            double minD = double.MaxValue, maxD = double.MinValue;
+            foreach (var col in new[] { _histMin, _histMax, _histAvg })
             {
-                // fallback: no romper si no hay datos
-                minD = stats.MinWatts;
-                maxD = stats.MaxWatts;
+                foreach (var p in col)
+                {
+                    if (!p.Value.HasValue) continue;
+                    if (p.Value.Value < minD) minD = p.Value.Value;
+                    if (p.Value.Value > maxD) maxD = p.Value.Value;
+                }
             }
 
-            if (maxD < minD)
-            {
-                var t = minD; minD = maxD; maxD = t;
-            }
+            if (minD == double.MaxValue) { minD = minVal; maxD = maxVal; }
+            if (maxD < minD) (minD, maxD) = (maxD, minD);
 
-            // evitar min/max iguales -> línea plana fuera de rango
-            float min = (float)minD;
-            float max = (float)maxD;
+            float min = (float)minD, max = (float)maxD;
 
             if (Math.Abs(max - min) < 0.01f)
             {
-                float pad = Math.Max(10f, Math.Abs(max) * 0.2f); // Más padding para valores planos
-                min -= pad;
-                max += pad;
+                float pad = Math.Max(10f, Math.Abs(max) * 0.2f);
+                min -= pad; max += pad;
             }
             else
             {
-                float pad = Math.Max(5f, (max - min) * 0.15f); // ~15% padding para evitar recortes
+                float pad = Math.Max(5f, (max - min) * 0.15f);
                 min = Math.Max(0f, min - pad);
                 max = max + pad;
             }
@@ -876,14 +1088,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 new Axis
                 {
-                    Name = "W",
-                    MinLimit = min,
-                    MaxLimit = max,
-                    LabelsPaint = new SolidColorPaint(colLabel),
-                    TextSize = 10,
+                    Name            = "W",
+                    MinLimit        = min,
+                    MaxLimit        = max,
+                    LabelsPaint     = new SolidColorPaint(colLabel),
+                    TextSize        = 10,
                     SeparatorsPaint = new SolidColorPaint(colGrid),
+                    Labeler         = v => $"{v:F0} W",
                 }
             };
+            OnPropertyChanged(nameof(HistoricalYAxes));
+        }
+        else if (_samplesCount > 0 && period == "Hoy")
+        {
+            float maxFallback = Math.Max(_emaWatts * 1.1f, _sessionMaxWatts);
+            float minFallback = _sessionMinWatts < float.MaxValue ? _sessionMinWatts : _emaWatts * 0.9f;
+            PeriodAvg = $"{_emaWatts:F2} W";
+            PeriodMin = $"{minFallback:F2} W";
+            PeriodMax = $"{maxFallback:F2} W";
         }
         else
         {
@@ -896,48 +1118,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var colLabel = SKColor.Parse("#8B949E");
         var colGrid = SKColor.Parse("#21262D");
 
-        Axis axis;
-        if (period == "Hoy")
+        Axis axis = period switch
         {
-            // Detectar si necesitamos mostrar minutos u horas
-            // Esto se hace en la UI basado en los datos cargados
-            // Por defecto, usamos HH:mm (compatible con horas y minutos)
-            axis = new DateTimeAxis(TimeSpan.FromMinutes(15), d => d.ToString("HH:mm dd/MM"));
-        }
-        else if (period == "Semana")
-        {
-            axis = new DateTimeAxis(TimeSpan.FromHours(6), d => d.ToString("HH:mm dd/MM"));
-        }
-        else
-        {
-            axis = new DateTimeAxis(TimeSpan.FromDays(1), d => d.ToString("dd/MM"));
-        }
+            "Hoy" => new DateTimeAxis(TimeSpan.FromHours(1), d => d.ToString("HH:mm")),
+            "Semana" => new DateTimeAxis(TimeSpan.FromDays(1), d => d.ToString("dd/MM")),
+            "Año" => new DateTimeAxis(TimeSpan.FromDays(30), d => d.ToString("MMM yyyy")),
+            _ => new DateTimeAxis(TimeSpan.FromDays(2), d => d.ToString("dd/MM")),
+        };
 
-        axis.LabelsPaint     = new SolidColorPaint(colLabel);
-        axis.TextSize        = 10;
+        axis.LabelsPaint = new SolidColorPaint(colLabel);
+        axis.TextSize = 10;
         axis.SeparatorsPaint = new SolidColorPaint(colGrid);
 
         HistoricalXAxes = new[] { axis };
+        OnPropertyChanged(nameof(HistoricalXAxes));
     }
 
-    /// <summary>Actualiza las estadísticas del período actual sin recargar el gráfico.</summary>
     private void RefreshHistoricalStats()
     {
-        if (!_historyLoaded) return; // No se ha cargado nada aún
-
-        var stats = _lastLoadedPeriod switch
-        {
-            "Semana" => _repo.GetWeekStats(),
-            "Mes" => _repo.GetMonthStats(),
-            _ => _repo.GetTodayStats()
-        };
-
-        if (stats.Count > 0)
-        {
-            PeriodAvg = $"{stats.AvgWatts:F1} W";
-            PeriodMin = $"{stats.MinWatts:F1} W";
-            PeriodMax = $"{stats.MaxWatts:F1} W";
-        }
+        LoadHistoricalChart(_lastLoadedPeriod, force: true);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -970,6 +1169,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _uiTimer.Stop();
         _statsTimer.Stop();
+
+        _config.SavedEmaWatts = _emaWatts;
+        _config.SavedEmaCount = _samplesCount;
+        _config.Save(_configPath);
+        _pipeServer?.Dispose();
+
         _reader.Dispose();
         _db.Dispose();
         _discord.Dispose();

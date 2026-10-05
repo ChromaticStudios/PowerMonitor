@@ -3,15 +3,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:converters="clr-namespace:PowerMonitor.Converters"
+        xmlns:config="clr-namespace:PowerMonitor.Config"
         xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
         Title="PowerMonitor"
+        Icon="Power-Monitor.ico"
         Height="680" Width="840"
         MinHeight="580" MinWidth="720"
         Background="#0D1117"
         Foreground="#E6EDF3"
         FontFamily="Segoe UI"
         WindowStyle="None"
-        ResizeMode="CanResize">
+        ResizeMode="CanResize"
+        Loaded="MainWindow_Loaded">
+
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="38"
                             ResizeBorderThickness="5"
@@ -20,13 +24,25 @@
                             NonClientFrameEdges="None"/>
     </shell:WindowChrome.WindowChrome>
 
+    <!-- Fade-in al arrancar -->
+    <Window.Triggers>
+        <EventTrigger RoutedEvent="Window.Loaded">
+            <BeginStoryboard>
+                <Storyboard>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                     From="0" To="1" Duration="0:0:0.35"/>
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </Window.Triggers>
+
     <Window.Resources>
 
-        <!-- ── Converter ──────────────────────────────────────────────── -->
+        <!-- Converters -->
         <converters:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis"/>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
-        <!-- ── Pinceles ───────────────────────────────────────────────── -->
+        <!-- Pinceles -->
         <SolidColorBrush x:Key="BgMain"     Color="#0D1117"/>
         <SolidColorBrush x:Key="BgCard"     Color="#161B22"/>
         <SolidColorBrush x:Key="BgBorder"   Color="#30363D"/>
@@ -38,53 +54,51 @@
         <SolidColorBrush x:Key="AccRed"     Color="#F78166"/>
         <SolidColorBrush x:Key="AccYellow"  Color="#D29922"/>
 
-        <!-- ── Card base ───────────────────────────────────────────────── -->
+        <LinearGradientBrush x:Key="TitleBarBg" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#010409" Offset="0"/>
+            <GradientStop Color="#0D1117" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- â”€â”€ Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+             LowResourceMode=False â†’ sombra activa + hover azul.
+             LowResourceMode=True  â†’ Effect=null (DataTrigger), hover solo borde.
+             Sin Storyboard en hover para evitar crash cuando Effect=null.
+        â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Effect">
-                <Setter.Value>
-                    <DropShadowEffect Color="#90000000" BlurRadius="16" ShadowDepth="0" Opacity="0.35"/>
-                </Setter.Value>
-            </Setter>
             <Setter Property="Background"      Value="{StaticResource BgCard}"/>
             <Setter Property="BorderBrush"     Value="{StaticResource BgBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="8"/>
+            <Setter Property="CornerRadius"    Value="10"/>
             <Setter Property="Padding"         Value="14,12"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#000000" BlurRadius="14"
+                                      ShadowDepth="0" Opacity="0.32"/>
+                </Setter.Value>
+            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="BorderBrush" Value="{StaticResource AccBlue}"/>
-                    <Trigger.EnterActions>
-                        <BeginStoryboard>
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="(Effect).(DropShadowEffect.Opacity)" To="0.5" Duration="0:0:0.12"/>
-                                <DoubleAnimation Storyboard.TargetProperty="(Effect).(DropShadowEffect.BlurRadius)" To="20" Duration="0:0:0.12"/>
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </Trigger.EnterActions>
-                    <Trigger.ExitActions>
-                        <BeginStoryboard>
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="(Effect).(DropShadowEffect.Opacity)" To="0.35" Duration="0:0:0.16"/>
-                                <DoubleAnimation Storyboard.TargetProperty="(Effect).(DropShadowEffect.BlurRadius)" To="16" Duration="0:0:0.16"/>
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </Trigger.ExitActions>
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#58A6FF" BlurRadius="20"
+                                              ShadowDepth="0" Opacity="0.28"/>
+                        </Setter.Value>
+                    </Setter>
                 </Trigger>
+                <!-- Deshabilita todo efecto en modo bajo consumo -->
+                <DataTrigger Binding="{Binding LowResourceMode}" Value="True">
+                    <Setter Property="Effect" Value="{x:Null}"/>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="CardNoGlow" TargetType="Border" BasedOn="{StaticResource Card}">
-            <Setter Property="Effect" Value="{x:Null}"/>
-            <Style.Triggers/>
-        </Style>
 
-        <!-- ── Label de card ──────────────────────────────────────────── -->
         <Style x:Key="CardLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TxtMuted}"/>
-            <Setter Property="FontSize"   Value="10"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground"      Value="{StaticResource TxtMuted}"/>
+            <Setter Property="FontSize"        Value="10"/>
+            <Setter Property="FontWeight"      Value="SemiBold"/>
         </Style>
 
-        <!-- ── Valor de card ──────────────────────────────────────────── -->
         <Style x:Key="CardValue" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TxtPrimary}"/>
             <Setter Property="FontSize"   Value="20"/>
@@ -92,16 +106,16 @@
             <Setter Property="Margin"     Value="0,4,0,0"/>
         </Style>
 
-        <!-- ── Tab RadioButton ────────────────────────────────────────── -->
+        <!-- Tab RadioButton -->
         <Style x:Key="TabBtn" TargetType="RadioButton">
-            <Setter Property="Background"       Value="Transparent"/>
-            <Setter Property="Foreground"       Value="{StaticResource TxtMuted}"/>
-            <Setter Property="FontSize"         Value="12"/>
-            <Setter Property="Padding"          Value="16,8"/>
-            <Setter Property="BorderThickness"  Value="0,0,0,2"/>
-            <Setter Property="BorderBrush"      Value="Transparent"/>
-            <Setter Property="Cursor"           Value="Hand"/>
-            <Setter Property="GroupName"        Value="Tabs"/>
+            <Setter Property="Background"      Value="Transparent"/>
+            <Setter Property="Foreground"      Value="{StaticResource TxtMuted}"/>
+            <Setter Property="FontSize"        Value="12"/>
+            <Setter Property="Padding"         Value="18,9"/>
+            <Setter Property="BorderThickness" Value="0,0,0,2"/>
+            <Setter Property="BorderBrush"     Value="Transparent"/>
+            <Setter Property="Cursor"          Value="Hand"/>
+            <Setter Property="GroupName"       Value="Tabs"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -132,13 +146,13 @@
             </Setter>
         </Style>
 
-        <!-- ── Botón acción ───────────────────────────────────────────── -->
+        <!-- Boton accion -->
         <Style x:Key="ActionBtn" TargetType="Button">
             <Setter Property="Background"      Value="{StaticResource BgCard}"/>
             <Setter Property="Foreground"      Value="{StaticResource TxtPrimary}"/>
             <Setter Property="BorderBrush"     Value="{StaticResource BgBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding"         Value="12,6"/>
+            <Setter Property="Padding"         Value="14,6"/>
             <Setter Property="FontSize"        Value="12"/>
             <Setter Property="Cursor"          Value="Hand"/>
             <Setter Property="Template">
@@ -161,8 +175,9 @@
                                         Value="{StaticResource AccBlue}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="b" Property="Background"
-                                        Value="#0D1117"/>
+                                <Setter TargetName="b" Property="Background" Value="#0D1117"/>
+                                <Setter TargetName="b" Property="BorderBrush"
+                                        Value="{StaticResource AccBlue}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -170,15 +185,15 @@
             </Setter>
         </Style>
 
-        <!-- ── Title bar buttons ──────────────────────────────────────── -->
+        <!-- Title bar buttons -->
         <Style x:Key="TitleBtn" TargetType="Button">
-            <Setter Property="Background"       Value="Transparent"/>
-            <Setter Property="Foreground"       Value="{StaticResource TxtMuted}"/>
-            <Setter Property="BorderThickness"  Value="0"/>
-            <Setter Property="Width"            Value="38"/>
-            <Setter Property="Height"           Value="38"/>
-            <Setter Property="FontSize"         Value="12"/>
-            <Setter Property="Cursor"           Value="Hand"/>
+            <Setter Property="Background"      Value="Transparent"/>
+            <Setter Property="Foreground"      Value="{StaticResource TxtMuted}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width"           Value="38"/>
+            <Setter Property="Height"          Value="38"/>
+            <Setter Property="FontSize"        Value="12"/>
+            <Setter Property="Cursor"          Value="Hand"/>
             <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -191,6 +206,8 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="bg" Property="Background"
                                         Value="{StaticResource BgHover}"/>
+                                <Setter Property="Foreground"
+                                        Value="{StaticResource TxtPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -217,7 +234,7 @@
             </Setter>
         </Style>
 
-        <!-- ── TextBox oscuro ─────────────────────────────────────────── -->
+        <!-- TextBox oscuro con borde al focus -->
         <Style x:Key="DarkInput" TargetType="TextBox">
             <Setter Property="Background"      Value="#0D1117"/>
             <Setter Property="Foreground"      Value="#FFFFFF"/>
@@ -227,71 +244,58 @@
             <Setter Property="FontSize"        Value="13"/>
             <Setter Property="CaretBrush"      Value="{StaticResource AccBlue}"/>
             <Setter Property="SelectionBrush"  Value="{StaticResource AccBlue}"/>
+            <Style.Triggers>
+                <Trigger Property="IsFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource AccBlue}"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
-        <!-- ── ComboBox oscuro real ───────────────────────────────────── -->
+        <!-- ComboBox oscuro -->
         <Style x:Key="DarkComboBox" TargetType="ComboBox">
-            <Setter Property="Background" Value="#0D1117"/>
-            <Setter Property="Foreground" Value="{StaticResource TxtPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BgBorder}"/>
+            <Setter Property="Background"      Value="#0D1117"/>
+            <Setter Property="Foreground"      Value="{StaticResource TxtPrimary}"/>
+            <Setter Property="BorderBrush"     Value="{StaticResource BgBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="8,4,28,4"/>
-            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding"         Value="8,4,28,4"/>
+            <Setter Property="Height"          Value="30"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
                         <Grid SnapsToDevicePixels="True">
-                            <ToggleButton
-                                x:Name="ToggleButton"
-                                Focusable="False"
-                                ClickMode="Press"
-                                IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-
+                            <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen,
+                                              RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          Background="{TemplateBinding Background}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition />
-                                        <ColumnDefinition Width="26" />
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="26"/>
                                     </Grid.ColumnDefinitions>
-
-                                    <ContentPresenter
-                                        Margin="{TemplateBinding Padding}"
-                                        VerticalAlignment="Center"
-                                        HorizontalAlignment="Left"
-                                        Content="{TemplateBinding SelectionBoxItem}"
-                                        ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                        ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
-                                        RecognizesAccessKey="True"
-                                        TextElement.Foreground="{TemplateBinding Foreground}" />
-
-                                    <TextBlock Grid.Column="1"
-                                               Text="▼"
+                                    <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                      VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                      ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                                      RecognizesAccessKey="True"
+                                                      TextElement.Foreground="{TemplateBinding Foreground}"/>
+                                    <TextBlock Grid.Column="1" Text="&#x25BC;"
                                                Foreground="{StaticResource TxtMuted}"
-                                               FontSize="10"
-                                               VerticalAlignment="Center"
+                                               FontSize="10" VerticalAlignment="Center"
                                                HorizontalAlignment="Center"/>
                                 </Grid>
                             </ToggleButton>
-
-                            <Popup
-                                x:Name="Popup"
-                                Placement="Bottom"
-                                AllowsTransparency="True"
-                                IsOpen="{TemplateBinding IsDropDownOpen}"
-                                PopupAnimation="Slide"
-                                Focusable="False">
-
-                                <Border
-                                    Background="#0D1117"
-                                    BorderBrush="{StaticResource BgBorder}"
-                                    BorderThickness="1"
-                                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-
-                                    <ScrollViewer Margin="0"
-                                                  SnapsToDevicePixels="True"
+                            <Popup x:Name="Popup" Placement="Bottom" AllowsTransparency="True"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   PopupAnimation="Slide" Focusable="False">
+                                <Border Background="#0D1117" BorderBrush="{StaticResource BgBorder}"
+                                        BorderThickness="1"
+                                        MinWidth="{Binding ActualWidth,
+                                            RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer SnapsToDevicePixels="True"
                                                   VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel IsItemsHost="True"
@@ -305,28 +309,27 @@
             </Setter>
         </Style>
 
-        <!-- ── Items del ComboBox ─────────────────────────────────────── -->
         <Style x:Key="DarkComboBoxItem" TargetType="ComboBoxItem">
             <Setter Property="Background" Value="#0D1117"/>
             <Setter Property="Foreground" Value="{StaticResource TxtPrimary}"/>
-            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="Padding"    Value="8,6"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment"   Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="Transparent"
-                                BorderThickness="0">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent" BorderThickness="0">
                             <ContentPresenter Margin="{TemplateBinding Padding}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="{StaticResource BgHover}"/>
+                                <Setter TargetName="bd" Property="Background"
+                                        Value="{StaticResource BgHover}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="{StaticResource AccBlue}"/>
+                                <Setter TargetName="bd" Property="Background"
+                                        Value="{StaticResource AccBlue}"/>
                                 <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
@@ -338,13 +341,11 @@
             </Setter>
         </Style>
 
-        <!-- ── CheckBox oscuro ───────────────────────────────────────── -->
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{StaticResource TxtPrimary}"/>
             <Setter Property="FontSize"   Value="12"/>
         </Style>
 
-        <!-- ── ScrollBar minimalista ─────────────────────────────────── -->
         <Style TargetType="ScrollBar">
             <Setter Property="Width"      Value="4"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -359,27 +360,50 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- ════════════════════ TITLE BAR ═══════════════════════════════ -->
-        <Grid Grid.Row="0" Background="#010409">
+        <!-- TITLE BAR -->
+        <Grid Grid.Row="0" Background="{StaticResource TitleBarBg}">
 
+            <!-- Línea de acento azul en el tope de la ventana -->
+            <Border VerticalAlignment="Top" Height="2" Margin="0"
+                    Background="{StaticResource AccBlue}" Opacity="0.7"/>
+
+            <!-- Logo -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
-                <TextBlock Text="⚡" FontSize="14"
-                           Foreground="{StaticResource AccBlue}"
-                           VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBlock Text="PowerMonitor" FontSize="13"
-                           Foreground="{StaticResource TxtMuted}"
-                           VerticalAlignment="Center"/>
+                <Image Source="/Power-Monitor.ico" Width="18" Height="18" Margin="0,0,8,0"
+                       RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+                <TextBlock Text="PowerMonitor" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{StaticResource TxtPrimary}" VerticalAlignment="Center"/>
+                <Image Source="/Assets/Chromatic-Emblem.png" Width="13" Height="13" Margin="8,1,4,0"
+                       RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" ToolTip="Desarrollado por Chromatic Studios"/>
+                <TextBlock Text="by Chromatic Studios" FontSize="10"
+                           Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Margin="0,1,0,0"/>
             </StackPanel>
 
+            <!-- Indicador de estado -->
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Ellipse Width="6" Height="6" Margin="0,0,6,0">
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
                             <Setter Property="Fill" Value="{StaticResource AccGreen}"/>
+                            <Setter Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect Color="#3FB950" ShadowDepth="0"
+                                                      BlurRadius="6" Opacity="0.9"/>
+                                </Setter.Value>
+                            </Setter>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSuspended}" Value="True">
                                     <Setter Property="Fill" Value="{StaticResource AccYellow}"/>
+                                    <Setter Property="Effect">
+                                        <Setter.Value>
+                                            <DropShadowEffect Color="#D29922" ShadowDepth="0"
+                                                              BlurRadius="6" Opacity="0.9"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding LowResourceMode}" Value="True">
+                                    <Setter Property="Effect" Value="{x:Null}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -391,67 +415,86 @@
                            VerticalAlignment="Center"/>
             </StackPanel>
 
+            <!-- Botones ventana -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="—" Style="{StaticResource TitleBtn}"
+                <Button Content="&#x1F4CC;" Style="{StaticResource TitleBtn}"
+                        ToolTip="Alternar Mini HUD Gamer flotante"
+                        Command="{Binding ToggleOverlayCommand}"/>
+                <Button Content="&#x2014;" Style="{StaticResource TitleBtn}"
                         Click="MinimizeBtn_Click"/>
-                <Button Content="✕" Style="{StaticResource TitleBtnClose}"
+                <Button Content="&#x2715;" Style="{StaticResource TitleBtnClose}"
                         Click="CloseBtn_Click"/>
             </StackPanel>
         </Grid>
 
-        <!-- ════════════════════ TAB STRIP ═══════════════════════════════ -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Background="#010409">
-            <RadioButton x:Name="TabDash"    Content="Dashboard"
-                         Style="{StaticResource TabBtn}" IsChecked="True"
-                         Checked="Tab_Checked"/>
-            <RadioButton x:Name="TabCharts"  Content="Tiempo Real"
-                         Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
-            <RadioButton x:Name="TabHistory" Content="Histórico"
-                         Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
-            <RadioButton x:Name="TabConfig"  Content="Configuración"
-                         Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
-        </StackPanel>
+        <!-- TAB STRIP con borde inferior separador -->
+        <Border Grid.Row="1"
+                Background="{StaticResource TitleBarBg}"
+                BorderBrush="{StaticResource BgBorder}"
+                BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="TabDash"    Content="Dashboard"
+                             Style="{StaticResource TabBtn}" IsChecked="True"
+                             Checked="Tab_Checked"/>
+                <RadioButton x:Name="TabCharts"  Content="Tiempo Real"
+                             Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
+                <RadioButton x:Name="TabHistory" Content="Histórico"
+                             Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
+                <RadioButton x:Name="TabConfig"  Content="Configuración"
+                             Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
+            </StackPanel>
+        </Border>
 
-        <!-- ════════════════════ PANELS ══════════════════════════════════ -->
+        <!-- PANELS -->
         <Grid Grid.Row="2">
 
-            <!-- ── DASHBOARD ─────────────────────────────────────────── -->
+            <!-- DASHBOARD -->
             <ScrollViewer x:Name="PanelDash"
                           VerticalScrollBarVisibility="Auto"
                           Visibility="Visible"
                           Margin="20,16,20,16">
                 <StackPanel>
 
-                    <StackPanel HorizontalAlignment="Center" Margin="0,0,0,14">
+                    <!-- Número de watts central -->
+                    <StackPanel HorizontalAlignment="Center" Margin="0,0,0,16"
+                                Cursor="Hand" ToolTip="Clic para copiar consumo actual al portapapeles">
+                        <StackPanel.InputBindings>
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding CopyCurrentWattsCommand}"/>
+                        </StackPanel.InputBindings>
                         <TextBlock Text="CONSUMO ACTUAL"
                                    Style="{StaticResource CardLabel}"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,0,0,2"/>
+                                   HorizontalAlignment="Center" Margin="0,0,0,4"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding TotalWatts, StringFormat='{}{0:F1}'}"
-                                       FontSize="88" FontWeight="Light"
+                            <TextBlock Text="{Binding TotalWatts, StringFormat='{}{0:F2}'}"
+                                       FontSize="88" FontWeight="Thin"
                                        Foreground="{StaticResource AccBlue}">
-                                <TextBlock.Effect>
-                                    <DropShadowEffect Color="#58A6FF"
-                                                      ShadowDepth="0"
-                                                      BlurRadius="28"
-                                                      Opacity="0.4"/>
-                                </TextBlock.Effect>
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Effect">
+                                            <Setter.Value>
+                                                <DropShadowEffect Color="#58A6FF" ShadowDepth="0"
+                                                                  BlurRadius="30" Opacity="0.45"/>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LowResourceMode}" Value="True">
+                                                <Setter Property="Effect" Value="{x:Null}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
                             </TextBlock>
-                            <TextBlock Text=" W"
-                                       FontSize="36" FontWeight="Light"
+                            <TextBlock Text=" W" FontSize="36" FontWeight="Light"
                                        Foreground="{StaticResource TxtMuted}"
-                                       VerticalAlignment="Bottom"
-                                       Margin="0,0,0,12"/>
+                                       VerticalAlignment="Bottom" Margin="2,0,0,14"/>
                         </StackPanel>
                         <TextBlock Text="{Binding AvgWattsDisplay}"
                                    HorizontalAlignment="Center"
-                                   Foreground="{StaticResource TxtMuted}"
-                                   FontSize="12"/>
+                                   Foreground="{StaticResource TxtMuted}" FontSize="12"/>
                     </StackPanel>
 
+                    <!-- CPU / GPU / Discos / Basal -->
                     <UniformGrid Columns="4" Margin="0,0,0,10">
-
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="CPU" Style="{StaticResource CardLabel}"/>
@@ -459,11 +502,9 @@
                                            Style="{StaticResource CardValue}"/>
                                 <TextBlock Text="{Binding CpuTempDisplay}"
                                            Foreground="{StaticResource TxtMuted}"
-                                           FontSize="11"
-                                           Margin="0,4,0,0"/>
+                                           FontSize="11" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="{Binding GpuLabel}"
@@ -472,11 +513,9 @@
                                            Style="{StaticResource CardValue}"/>
                                 <TextBlock Text="{Binding GpuTempDisplay}"
                                            Foreground="{StaticResource TxtMuted}"
-                                           FontSize="11"
-                                           Margin="0,4,0,0"/>
+                                           FontSize="11" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="DISCOS" Style="{StaticResource CardLabel}"/>
@@ -484,17 +523,66 @@
                                            Style="{StaticResource CardValue}"/>
                             </StackPanel>
                         </Border>
-
-                        <Border Style="{StaticResource Card}">
+                        <Border Style="{StaticResource Card}" Cursor="Hand" ToolTip="{Binding BasalTooltip}">
+                            <Border.InputBindings>
+                                <MouseBinding Gesture="LeftClick" Command="{Binding ToggleBasalExpandedCommand}"/>
+                            </Border.InputBindings>
                             <StackPanel>
                                 <TextBlock Text="BASAL" Style="{StaticResource CardLabel}"/>
                                 <TextBlock Text="{Binding BasalDisplay}"
                                            Style="{StaticResource CardValue}"/>
+                                <TextBlock Text="{Binding BasalToggleHint}" Foreground="{StaticResource AccBlue}" FontSize="10" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-
                     </UniformGrid>
 
+                    <!-- Desglose de consumo basal y periféricos (expandible con clic) -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10"
+                            Visibility="{Binding IsBasalExpanded, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <TextBlock Text="DESGLOSE DE CONSUMO BASAL Y PERIFÉRICOS"
+                                           Style="{StaticResource CardLabel}"/>
+                                <TextBlock Text="{Binding BasalDisplay, StringFormat='Total: {0}'}"
+                                           HorizontalAlignment="Right" FontSize="11"
+                                           Foreground="{StaticResource AccBlue}" FontWeight="SemiBold"/>
+                            </Grid>
+                            <UniformGrid Columns="5">
+                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="&#x1F9E0; RAM" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding DramDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="&#x1F5A7; Chipset" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding MotherboardDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="&#x1F300; Fans/AIO" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding FansDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="&#x1F50C; USB" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding UsbDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="&#x1F4E1; I/O Red" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding MiscDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Costo mensual -->
                     <Border Style="{StaticResource Card}"
                             Margin="0,0,0,10"
                             Visibility="{Binding ShowCostPanel, Converter={StaticResource BoolToVis}}">
@@ -503,91 +591,74 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-
                             <StackPanel>
                                 <TextBlock Text="COSTO MENSUAL ESTIMADO"
                                            Style="{StaticResource CardLabel}"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <TextBlock Text="{Binding MonthlyCostDisplay}"
-                                               FontSize="38" FontWeight="Light">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground"
-                                                        Value="{StaticResource AccGreen}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsBudgetExceeded}"
-                                                                 Value="True">
-                                                        <Setter Property="Foreground"
-                                                                Value="{StaticResource AccRed}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
+                                <TextBlock Text="{Binding MonthlyCostDisplay}"
+                                           FontSize="38" FontWeight="Light" Margin="0,6,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground"
+                                                    Value="{StaticResource AccGreen}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsBudgetExceeded}"
+                                                             Value="True">
+                                                    <Setter Property="Foreground"
+                                                            Value="{StaticResource AccRed}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <TextBlock Text="{Binding Co2Display}"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="11" Margin="0,4,0,0"/>
                             </StackPanel>
-
-                            <StackPanel Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        HorizontalAlignment="Right"
-                                        Margin="20,0,0,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center"
+                                        HorizontalAlignment="Right" Margin="20,0,0,0">
                                 <TextBlock Text="PRECIO / kWh"
                                            Style="{StaticResource CardLabel}"
                                            HorizontalAlignment="Right"/>
-                                <TextBlock FontSize="14"
-                                           HorizontalAlignment="Right"
+                                <TextBlock FontSize="14" HorizontalAlignment="Right"
                                            Margin="0,4,0,0"
-                                           Foreground="{StaticResource TxtMuted}">
-                                    <Run Text="{Binding CurrencySymbol}"/>
-                                    <Run Text=" "/>
-                                    <Run Text="{Binding PricePerKwh, StringFormat=F2}"/>
-                                </TextBlock>
+                                           Foreground="{StaticResource TxtMuted}"
+                                           Text="{Binding PriceDisplay}"/>
                             </StackPanel>
                         </Grid>
                     </Border>
 
+                    <!-- Proceso / Uptime / Último guardado -->
                     <UniformGrid Columns="3">
-
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="PROCESO TOP"
-                                           Style="{StaticResource CardLabel}"/>
+                                <TextBlock Text="PROCESO TOP" Style="{StaticResource CardLabel}"/>
                                 <TextBlock Text="{Binding TopProcessDisplay}"
                                            Style="{StaticResource CardValue}"
-                                           FontSize="13"
-                                           TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Border>
-
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="TIEMPO ENCENDIDO"
                                            Style="{StaticResource CardLabel}"/>
                                 <TextBlock Text="{Binding UptimeDisplay}"
-                                           Style="{StaticResource CardValue}"
-                                           FontSize="15"/>
+                                           Style="{StaticResource CardValue}" FontSize="15"/>
                             </StackPanel>
                         </Border>
-
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="ÚLTIMO GUARDADO"
+                                <TextBlock Text="&#xDA;LTIMO GUARDADO"
                                            Style="{StaticResource CardLabel}"/>
                                 <TextBlock Text="{Binding LastSaveDisplay}"
-                                           Style="{StaticResource CardValue}"
-                                           FontSize="12"/>
+                                           Style="{StaticResource CardValue}" FontSize="12"/>
                             </StackPanel>
                         </Border>
-
                     </UniformGrid>
 
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- ── TIEMPO REAL ────────────────────────────────────────── -->
+            <!-- TIEMPO REAL -->
             <Grid x:Name="PanelCharts" Visibility="Collapsed" Margin="20,12,20,12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -595,57 +666,46 @@
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0"
                            Text="CONSUMO EN TIEMPO REAL (últimas 2 min)"
-                           Style="{StaticResource CardLabel}"
-                           Margin="0,0,0,8"/>
+                           Style="{StaticResource CardLabel}" Margin="0,0,0,8"/>
                 <Border Grid.Row="1" Style="{StaticResource Card}" Padding="8">
                     <Grid>
-                        <!-- Contenido cuando está activo -->
-                    <lvc:CartesianChart
-                        Series="{Binding RealtimeSeries}"
-                        XAxes="{Binding RealtimeXAxes}"
-                        YAxes="{Binding RealtimeYAxes}"
-                        LegendPosition="Top"
-                        Background="Transparent"
-                        Visibility="{Binding ShowRealtimePanel, Converter={StaticResource BoolToVis}}"
-                        AnimationsSpeed="0"/> <!-- ⚡ FIX: Quitar animación de "salto" -->
-                        
-                        <!-- Contenido cuando está desactivado -->
-                        <TextBlock Text="Panel Desactivado" 
+                        <lvc:CartesianChart
+                            Series="{Binding RealtimeSeries}"
+                            XAxes="{Binding RealtimeXAxes}"
+                            YAxes="{Binding RealtimeYAxes}"
+                            LegendPosition="Top"
+                            Background="Transparent"
+                            Visibility="{Binding ShowRealtimePanel, Converter={StaticResource BoolToVis}}"
+                            AnimationsSpeed="0"/>
+                        <TextBlock Text="Panel Desactivado"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    FontSize="24" Foreground="{StaticResource TxtMuted}"
-                                   Visibility="{Binding ShowRealtimePanel, Converter={StaticResource InverseBoolToVis}}"/>
+                                   Visibility="{Binding ShowRealtimePanel,
+                                       Converter={StaticResource InverseBoolToVis}}"/>
                     </Grid>
                 </Border>
             </Grid>
 
-            <!-- ── HISTÓRICO ──────────────────────────────────────────── -->
+            <!-- HISTÓRICO -->
             <Grid x:Name="PanelHistory" Visibility="Collapsed" Margin="20,12,20,12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                    <Button Content="Hoy"    Style="{StaticResource ActionBtn}"
-                            Margin="0,0,6,0"
-                            Command="{Binding SelectPeriodCommand}"
-                            CommandParameter="Hoy"/>
-                    <Button Content="Semana" Style="{StaticResource ActionBtn}"
-                            Margin="0,0,6,0"
-                            Command="{Binding SelectPeriodCommand}"
-                            CommandParameter="Semana"/>
-                    <Button Content="Mes"    Style="{StaticResource ActionBtn}"
-                            Margin="0,0,16,0"
-                            Command="{Binding SelectPeriodCommand}"
-                            CommandParameter="Mes"/>
-                    <Button Content="📤 Exportar CSV"
-                            Style="{StaticResource ActionBtn}"
+                    <Button Content="Hoy"    Style="{StaticResource ActionBtn}" Margin="0,0,6,0"
+                            Command="{Binding SelectPeriodCommand}" CommandParameter="Hoy"/>
+                    <Button Content="Semana" Style="{StaticResource ActionBtn}" Margin="0,0,6,0"
+                            Command="{Binding SelectPeriodCommand}" CommandParameter="Semana"/>
+                    <Button Content="Mes"    Style="{StaticResource ActionBtn}" Margin="0,0,6,0"
+                            Command="{Binding SelectPeriodCommand}" CommandParameter="Mes"/>
+                    <Button Content="Año"    Style="{StaticResource ActionBtn}" Margin="0,0,16,0"
+                            Command="{Binding SelectPeriodCommand}" CommandParameter="Año"/>
+                    <Button Content="&#x1F4E4; Exportar CSV" Style="{StaticResource ActionBtn}"
                             Command="{Binding ExportCsvCommand}"/>
                 </StackPanel>
-
                 <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,10">
-
                     <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                         <StackPanel>
                             <TextBlock Text="PROMEDIO" Style="{StaticResource CardLabel}"/>
@@ -653,7 +713,6 @@
                                        Style="{StaticResource CardValue}"/>
                         </StackPanel>
                     </Border>
-
                     <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                         <StackPanel>
                             <TextBlock Text="MÍNIMO" Style="{StaticResource CardLabel}"/>
@@ -662,7 +721,6 @@
                                        Foreground="{StaticResource AccGreen}"/>
                         </StackPanel>
                     </Border>
-
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="MÁXIMO" Style="{StaticResource CardLabel}"/>
@@ -671,9 +729,7 @@
                                        Foreground="{StaticResource AccRed}"/>
                         </StackPanel>
                     </Border>
-
                 </UniformGrid>
-
                 <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8">
                     <lvc:CartesianChart
                         Series="{Binding HistoricalSeries}"
@@ -684,26 +740,23 @@
                 </Border>
             </Grid>
 
-            <!-- ── CONFIGURACIÓN ──────────────────────────────────────── -->
+            <!-- CONFIGURACION -->
             <ScrollViewer x:Name="PanelConfig"
                           Visibility="Collapsed"
                           VerticalScrollBarVisibility="Auto"
                           Margin="20,12,20,12">
                 <StackPanel>
 
-                    <Border Style="{StaticResource CardNoGlow}" Margin="0,0,0,10">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="POLLING Y PRECISIÓN"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
-
+                            <TextBlock Text="POLLING Y PRECISI&#xD3;N"
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Intervalo de guardado:"
+                                <TextBlock Grid.Column="0" Text="Intervalo de guardado:"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
                                 <ComboBox Grid.Column="1" Width="100"
@@ -718,14 +771,12 @@
                                     <ComboBoxItem Content="30 min"  Tag="30"/>
                                 </ComboBox>
                             </Grid>
-
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Precisión de lectura:"
+                                <TextBlock Grid.Column="0" Text="Precisi&#xF3;n de lectura:"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
                                 <ComboBox Grid.Column="1" Width="160"
@@ -733,72 +784,24 @@
                                           ItemContainerStyle="{StaticResource DarkComboBoxItem}"
                                           SelectedValue="{Binding SelectedAccuracy}"
                                           SelectedValuePath="Tag">
-                                    <ComboBoxItem Content="Baja (sin admin)"    Tag="Baja"/>
-                                    <ComboBoxItem Content="Media (recomendada)" Tag="Media"/>
-                                    <ComboBoxItem Content="Alta (±0.5 W)"       Tag="Alta"/>
-                                    <ComboBoxItem Content="Muy Alta (promedio)" Tag="MuyAlta"/>
+                                    <ComboBoxItem Content="Baja (sin admin)"    Tag="{x:Static config:AccuracyMode.Baja}"/>
+                                    <ComboBoxItem Content="Media (recomendada)" Tag="{x:Static config:AccuracyMode.Media}"/>
+                                    <ComboBoxItem Content="Alta (&#xB1;0.5 W)"       Tag="{x:Static config:AccuracyMode.Alta}"/>
+                                    <ComboBoxItem Content="Muy Alta (promedio)" Tag="{x:Static config:AccuracyMode.MuyAlta}"/>
+                                    <ComboBoxItem Content="Ultra Alta (3x)"     Tag="{x:Static config:AccuracyMode.UltraAlta}"/>
                                 </ComboBox>
                             </Grid>
-
-                            <CheckBox Content="Precisión Ultra Específica (x3 CPU)"
+                            <CheckBox Content="Precisi&#xF3;n Ultra Espec&#xED;fica (x3 CPU)"
                                       IsChecked="{Binding UltraSpecificPrecision}"
                                       Margin="0,8,0,0"
-                                      ToolTip="Toma 3 muestras de consumo y temperatura CPU, luego promedia para mayor precisión"/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CardNoGlow}" Margin="0,0,0,10">
-                        <StackPanel>
-                            <CheckBox Content="Modo desarrollador"
-                                      IsChecked="{Binding DeveloperMode}"
-                                      Margin="0,0,0,12"/>
-
-                            <StackPanel Visibility="{Binding DeveloperMode, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="OPCIONES AVANZADAS (DEV)"
-                                           Style="{StaticResource CardLabel}"
-                                           Margin="0,0,0,12"/>
-
-                                <WrapPanel Margin="0,0,0,8">
-                                    <TextBlock Text="Polling (min):" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
-                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding PollingInterval, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBlock Text="  Custom (seg):" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding CustomPollingSeconds, UpdateSourceTrigger=LostFocus}"/>
-                                    <CheckBox Content="Usar custom seconds" IsChecked="{Binding UseCustomPollingSeconds}" Margin="12,2,0,0"/>
-                                </WrapPanel>
-
-                                <WrapPanel Margin="0,0,0,8">
-                                    <TextBlock Text="Refresco UI (seg):" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
-                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding UiRefreshIntervalSeconds, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBlock Text="  HighAccuracySamples:" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding HighAccuracySamples, UpdateSourceTrigger=LostFocus}"/>
-                                </WrapPanel>
-
-                                <WrapPanel Margin="0,0,0,8">
-                                    <TextBlock Text="Accuracy:" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
-                                    <ComboBox Width="180" Style="{StaticResource DarkComboBox}" ItemContainerStyle="{StaticResource DarkComboBoxItem}"
-                                              SelectedValue="{Binding SelectedAccuracy}" SelectedValuePath="Tag">
-                                        <ComboBoxItem Content="Baja (sin admin)" Tag="Baja"/>
-                                        <ComboBoxItem Content="Media (recomendada)" Tag="Media"/>
-                                        <ComboBoxItem Content="Alta (±0.5 W)" Tag="Alta"/>
-                                        <ComboBoxItem Content="Muy Alta (promedio)" Tag="MuyAlta"/>
-                                        <ComboBoxItem Content="Ultra Alta" Tag="UltraAlta"/>
-                                    </ComboBox>
-                                </WrapPanel>
-
-                                <WrapPanel>
-                                    <TextBlock Text="CPU TDP Watts:" Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Width="120"/>
-                                    <TextBox Width="90" Style="{StaticResource DarkInput}" Text="{Binding CpuTdpWatts, UpdateSourceTrigger=LostFocus}"/>
-                                </WrapPanel>
-                            </StackPanel>
+                                      ToolTip="Toma 3 muestras de CPU y temperatura, luego promedia"/>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="COSTO ELÉCTRICO"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
-
+                            <TextBlock Text="COSTO EL&#xC9;CTRICO"
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
@@ -806,62 +809,45 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Precio por kWh:"
+                                <TextBlock Grid.Column="0" Text="Precio por kWh:"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkInput}" Width="90"
-                                         Text="{Binding PricePerKwh,
-                                                UpdateSourceTrigger=LostFocus,
-                                                StringFormat=F2}"/>
-                                <TextBlock Grid.Column="2"
-                                           Text="  Moneda:"
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="90"
+                                         Text="{Binding PricePerKwh, UpdateSourceTrigger=PropertyChanged, StringFormat=F2}"
+                                         ToolTip="Poner 0 para desactivar el cálculo de costo"/>
+                                <TextBlock Grid.Column="2" Text="  Moneda:"
                                            Foreground="{StaticResource TxtMuted}"
-                                           FontSize="12" VerticalAlignment="Center"
-                                           Margin="10,0,6,0"/>
-                                <TextBox Grid.Column="3"
-                                         Style="{StaticResource DarkInput}" Width="44"
-                                         Text="{Binding CurrencySymbol,
-                                                UpdateSourceTrigger=LostFocus}"/>
+                                           FontSize="12" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                <TextBox Grid.Column="3" Style="{StaticResource DarkInput}" Width="44"
+                                         Text="{Binding CurrencySymbol, UpdateSourceTrigger=LostFocus}"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Presupuesto mensual:"
+                                           Foreground="{StaticResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="90"
+                                         Text="{Binding MonthlyBudget, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Poner 0 o dejar vacío para desactivar"/>
                             </Grid>
 
-                            <Grid Margin="0,0,0,10">
+                            <!-- Tarifa Escalonada (Argentina / Subsidios) -->
+                            <CheckBox Content="Tarifa escalonada / Bloques de consumo (Subsidios)"
+                                      IsChecked="{Binding UseTieredPricing}" Margin="0,0,0,6"/>
+                            <Grid Margin="20,0,0,10" Visibility="{Binding UseTieredPricing, Converter={StaticResource BoolToVis}}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="160"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Presupuesto mensual:"
-                                           Foreground="{StaticResource TxtMuted}"
-                                           FontSize="12" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkInput}" Width="90"
-                                         Text="{Binding MonthlyBudget,
-                                                UpdateSourceTrigger=LostFocus}"
-                                         ToolTip="Dejar vacío para desactivar"/>
-                            </Grid>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="180"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Eficiencia PSU:"
-                                           Foreground="{StaticResource TxtMuted}"
-                                           FontSize="12" VerticalAlignment="Center"/>
-                                <ComboBox Grid.Column="1" Width="180"
-                                          Style="{StaticResource DarkComboBox}"
-                                          ItemContainerStyle="{StaticResource DarkComboBoxItem}"
-                                          SelectedValue="{Binding SelectedPsuEfficiency}"
-                                          SelectedValuePath="Tag">
-                                    <ComboBoxItem Content="Sin especificar" Tag="None"/>
-                                    <ComboBoxItem Content="80 Plus Bronze" Tag="PlusBronze"/>
-                                    <ComboBoxItem Content="80 Plus Silver" Tag="PlusSilver"/>
-                                    <ComboBoxItem Content="80 Plus Gold" Tag="PlusGold"/>
-                                    <ComboBoxItem Content="80 Plus Platinum" Tag="PlusPlatinum"/>
-                                    <ComboBoxItem Content="80 Plus Titanium" Tag="PlusTitanium"/>
-                                </ComboBox>
+                                <TextBlock Grid.Column="0" Text="Tope subsidio (kWh):" Foreground="{StaticResource TxtMuted}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="60" Text="{Binding Tier1ThresholdKwh, UpdateSourceTrigger=PropertyChanged}"/>
+                                <TextBlock Grid.Column="2" Text="  Precio excedente:" Foreground="{StaticResource TxtMuted}" FontSize="12" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                <TextBox Grid.Column="3" Style="{StaticResource DarkInput}" Width="70" Text="{Binding Tier2PricePerKwh, UpdateSourceTrigger=PropertyChanged, StringFormat=F2}"/>
                             </Grid>
 
                             <CheckBox Content="Mostrar panel de costo"
@@ -872,12 +858,10 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="MODO GAMING"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
-                            <CheckBox Content="Habilitar optimización para juegos"
-                                      IsChecked="{Binding GamingModeEnabled}"
-                                      Margin="0,0,0,6"/>
-                            <CheckBox Content="Detectar juegos automáticamente"
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
+                            <CheckBox Content="Habilitar optimizaci&#xF3;n para juegos"
+                                      IsChecked="{Binding GamingModeEnabled}" Margin="0,0,0,6"/>
+                            <CheckBox Content="Detectar juegos autom&#xE1;ticamente"
                                       IsChecked="{Binding GamingModeAutoDetect}"/>
                         </StackPanel>
                     </Border>
@@ -885,27 +869,66 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="ALERTAS"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
+                   Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
 
+                            <!-- Alerta de consumo -->
                             <CheckBox Content="Activar alertas de consumo elevado"
-                                      IsChecked="{Binding AlertEnabled}"
-                                      Margin="0,0,0,8"/>
+                  IsChecked="{Binding AlertEnabled}" Margin="0,0,0,8"/>
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Umbral de consumo (W):"
+                       Foreground="{StaticResource TxtMuted}"
+                       FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="80"
+                     Text="{Binding AlertThresholdWatts,
+                         UpdateSourceTrigger=LostFocus, StringFormat=F0}"/>
+                            </Grid>
 
+                            <!-- Separador visual -->
+                            <Border Height="1" Background="{StaticResource BgBorder}" Margin="0,0,0,14"/>
+
+                            <!-- Alerta de temperatura -->
+                            <CheckBox Content="Activar alertas de temperatura"
+                  IsChecked="{Binding TempAlertEnabled}" Margin="0,0,0,8"/>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Umbral CPU (&#xB0;C):"
+                       Foreground="{StaticResource TxtMuted}"
+                       FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="80"
+                     Text="{Binding CpuTempAlertC,
+                         UpdateSourceTrigger=LostFocus, StringFormat=F0}"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Umbral GPU (&#xB0;C):"
+                       Foreground="{StaticResource TxtMuted}"
+                       FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="80"
+                     Text="{Binding GpuTempAlertC,
+                         UpdateSourceTrigger=LostFocus, StringFormat=F0}"/>
+                            </Grid>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Umbral (W):"
-                                           Foreground="{StaticResource TxtMuted}"
-                                           FontSize="12" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkInput}" Width="80"
-                                         Text="{Binding AlertThresholdWatts,
-                                                UpdateSourceTrigger=LostFocus,
-                                                StringFormat=F0}"/>
+                                <TextBlock Grid.Column="0" Text="Duraci&#xF3;n sostenida (s):"
+                       Foreground="{StaticResource TxtMuted}"
+                       FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="80"
+                     Text="{Binding TempAlertDurationSec,
+                         UpdateSourceTrigger=LostFocus, StringFormat=F0}"
+                     ToolTip="Segundos que debe sostenerse antes de alertar"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -913,86 +936,69 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="DISCORD RICH PRESENCE"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
-
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
                             <CheckBox Content="Activar Discord Rich Presence"
-                                      IsChecked="{Binding DiscordRpcEnabled}"
-                                      Margin="0,0,0,8"/>
-
+                                      IsChecked="{Binding DiscordRpcEnabled}" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Intervalo actualización (s):"
+                                <TextBlock Grid.Column="0" Text="Intervalo actualizaci&#xF3;n (s):"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkInput}" Width="80"
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="80"
                                          Text="{Binding DiscordUpdateIntervalSeconds,
-                                                UpdateSourceTrigger=LostFocus,
-                                                StringFormat=F0}"/>
+                                             UpdateSourceTrigger=LostFocus, StringFormat=F0}"/>
                             </Grid>
-
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Formato detalle:"
+                                <TextBlock Grid.Column="0" Text="Formato detalle:"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkInput}"
-                                         Margin="0,0,0,0"
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}"
                                          Text="{Binding DiscordDetailFormat,
-                                                UpdateSourceTrigger=LostFocus}"/>
+                                             UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Formato estado:"
+                                <TextBlock Grid.Column="0" Text="Formato estado:"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkInput}"
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}"
                                          Text="{Binding DiscordStateFormat,
-                                                UpdateSourceTrigger=LostFocus}"/>
+                                             UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
+                            <TextBlock Text="Variables disponibles: {watts}  {cpu}  {gpu}  {cost}"
+                                       Foreground="{StaticResource TxtMuted}"
+                                       FontSize="10" Opacity="0.7"/>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="SUSPENDER MONITOREO"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
                             <WrapPanel>
-                                <Button Content="5 min"    Style="{StaticResource ActionBtn}"
+                                <Button Content="5 min"      Style="{StaticResource ActionBtn}"
                                         Margin="0,0,6,6"
-                                        Command="{Binding SuspendCommand}"
-                                        CommandParameter="5"/>
-                                <Button Content="15 min"   Style="{StaticResource ActionBtn}"
+                                        Command="{Binding SuspendCommand}" CommandParameter="5"/>
+                                <Button Content="15 min"     Style="{StaticResource ActionBtn}"
                                         Margin="0,0,6,6"
-                                        Command="{Binding SuspendCommand}"
-                                        CommandParameter="15"/>
-                                <Button Content="30 min"   Style="{StaticResource ActionBtn}"
+                                        Command="{Binding SuspendCommand}" CommandParameter="15"/>
+                                <Button Content="30 min"     Style="{StaticResource ActionBtn}"
                                         Margin="0,0,6,6"
-                                        Command="{Binding SuspendCommand}"
-                                        CommandParameter="30"/>
-                                <Button Content="Manual"   Style="{StaticResource ActionBtn}"
+                                        Command="{Binding SuspendCommand}" CommandParameter="30"/>
+                                <Button Content="Manual"     Style="{StaticResource ActionBtn}"
                                         Margin="0,0,12,6"
-                                        Command="{Binding SuspendCommand}"
-                                        CommandParameter="0"/>
-                                <Button Content="▶ Reanudar"
-                                        Style="{StaticResource ActionBtn}"
+                                        Command="{Binding SuspendCommand}" CommandParameter="0"/>
+                                <Button Content="&#x25B6; Reanudar" Style="{StaticResource ActionBtn}"
                                         Margin="0,0,0,6"
                                         Command="{Binding ResumeCommand}"/>
                             </WrapPanel>
@@ -1002,14 +1008,11 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="INTERFAZ"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
                             <CheckBox Content="Siempre al frente (Always on Top)"
-                                      IsChecked="{Binding AlwaysOnTop}"
-                                      Margin="0,0,0,6"/>
+                                      IsChecked="{Binding AlwaysOnTop}" Margin="0,0,0,6"/>
                             <CheckBox Content="Minimizar a bandeja del sistema"
-                                      IsChecked="{Binding MinimizeToTray}"
-                                      Margin="0,0,0,6"/>
+                                      IsChecked="{Binding MinimizeToTray}" Margin="0,0,0,6"/>
                             <CheckBox Content="Mostrar panel en tiempo real"
                                       IsChecked="{Binding ShowRealtimePanel}" Margin="0,0,0,6"/>
                             <CheckBox Content="Modo bajo consumo (sin sombras ni efectos)"
@@ -1020,25 +1023,21 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="HUELLA DE CARBONO"
-                                       Style="{StaticResource CardLabel}"
-                                       Margin="0,0,0,12"/>
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="Factor CO₂ (kg/kWh):"
+                                <TextBlock Grid.Column="0" Text="Factor CO₂ (kg/kWh):"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1"
-                                         Style="{StaticResource DarkInput}" Width="80"
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="80"
                                          Text="{Binding Co2Factor,
-                                                UpdateSourceTrigger=LostFocus,
-                                                StringFormat=F3}"/>
+                                             UpdateSourceTrigger=LostFocus, StringFormat=F3}"/>
                                 <TextBlock Grid.Column="2"
-                                           Text="  AR≈0.283  EU≈0.251  Global≈0.475"
+                                           Text="  AR ≈ 0.283 | EU ≈ 0.251 | Global ≈ 0.475"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="10" VerticalAlignment="Center"
                                            Margin="10,0,0,0"/>
@@ -1046,14 +1045,36 @@
                         </StackPanel>
                     </Border>
 
-                    <Button Content="💾  Guardar configuración"
+                    <Button Content="&#x1F4BE;  Guardar configuración"
                             Style="{StaticResource ActionBtn}"
                             HorizontalAlignment="Left"
                             Command="{Binding SaveSettingsCommand}"/>
 
                     <TextBlock Text="{Binding LastSaveDisplay}"
                                Foreground="{StaticResource TxtMuted}"
-                               FontSize="11" Margin="0,8,0,0"/>
+                               FontSize="11" Margin="0,8,0,16"/>
+
+                    <!-- CHROMATIC STUDIOS BRANDING CARD -->
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,24" Background="#161B22">
+                        <StackPanel HorizontalAlignment="Center" Margin="16,12">
+                            <Image Source="/Assets/Chromatic-Emblem.png" Width="48" Height="48"
+                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,10"/>
+                            <Image Source="/Assets/Chromatic-Typography.png" Width="180" Height="24"
+                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,10"/>
+                            <TextBlock Text="PowerMonitor v0.1 Beta — Edición Comunitaria"
+                                       FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TxtPrimary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Desarrollado por Gael Graff, CEO - Chromatic Studios"
+                                       FontSize="10" Foreground="{StaticResource TxtMuted}"
+                                       HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                            <TextBlock Text="C# 13 / .NET 10 / WPF / SQLite Architecture"
+                                       FontSize="9" Foreground="{StaticResource AccBlue}"
+                                       HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                            <TextBlock Text="© 2026 Chromatic Studios. Todos los derechos reservados."
+                                       FontSize="9" Foreground="{StaticResource TxtMuted}"
+                                       HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
 
                 </StackPanel>
             </ScrollViewer>

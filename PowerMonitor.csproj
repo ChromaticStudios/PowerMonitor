@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
@@ -14,6 +14,7 @@
 
 		<!-- Metadata -->
 		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<ApplicationIcon>Power-Monitor.ico</ApplicationIcon>
 		<AssemblyName>PowerMonitor</AssemblyName>
 		<RootNamespace>PowerMonitor</RootNamespace>
 		<Version>0.1.0</Version>
@@ -60,33 +61,40 @@
 		<PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0-preview.3.26207.106" />
 		<PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.1.0-dev-365" />
 		<PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
-		<PackageReference Include="MaterialDesignThemes" Version="5.3.0" />
-		<PackageReference Include="MaterialDesignColors" Version="5.3.0" />
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Update="Chromatic Studios Black.ico">
+	  <None Update="Chromatic-Studios-Black.ico">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
-	  <None Update="Chromatic Studios Black.jpg">
+	  <None Update="Chromatic-Studios-Black.jpg">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
-	  <None Update="Chromatic Studios White.ico">
+	  <None Update="Chromatic-Studios-White.ico">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
-	  <None Update="Chromatic Studios White.jpg">
+	  <None Update="Chromatic-Studios-White.jpg">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
-	  <None Update="Power Monitor by Chromatic.ico">
+	  <None Update="Power-Monitor-by-Chromatic.ico">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
-	  <None Update="Power Monitor by Chromatic.jpg">
+	  <None Update="Power-Monitor-by-Chromatic.jpg">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
-	  <None Update="Power Monitor.ico">
+	  <None Update="Power-Monitor.ico">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
-	  <None Update="Power Monitor.jpg">
+	  <None Update="Power-Monitor.jpg">
+	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </None>
+	  <None Update="Chromatic-Studios-Emblem.ico">
+	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </None>
+	  <Resource Include="Power-Monitor.ico" />
+	  <Resource Include="Assets\Chromatic-Emblem.png" />
+	  <Resource Include="Assets\Chromatic-Typography.png" />
+	  <None Update="Assets\**">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
 	</ItemGroup>

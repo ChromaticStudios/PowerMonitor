@@ -54,10 +54,21 @@ public class MonitorConfig
     public int OffPeakStartHour { get; set; } = 22;
     public int OffPeakEndHour { get; set; } = 8;
 
+    // ── Tarifas escalonadas (Segmentación / Subsidios Argentina) ──────────────
+    public bool UseTieredPricing { get; set; } = false;
+    public float Tier1ThresholdKwh { get; set; } = 350f;
+    public float Tier2PricePerKwh { get; set; } = 250f;
+
     // ── CO2 ──────────────────────────────────────────────────────────────────
     public float Co2FactorKgPerKwh { get; set; } = 0.26f;
 
     // ── Alertas ──────────────────────────────────────────────────────────────
+
+    public bool TempAlertEnabled { get; set; } = true;
+    public float CpuTempAlertC { get; set; } = 85f;
+    public float GpuTempAlertC { get; set; } = 80f;
+    /// <summary>Duración de alerta de temperatura en segundos.</summary>
+    public int TempAlertDurationSec { get; set; } = 60;
     public bool AlertEnabled { get; set; } = true;
     public float AlertThresholdWatts { get; set; } = 300f;
     public int AlertDurationMinutes { get; set; } = 10;
@@ -85,7 +96,6 @@ public class MonitorConfig
     public bool MinimizeToTray { get; set; } = true;
     public bool ShowRealtimePanel { get; set; } = true;
     public bool ShowAdvancedConfig { get; set; } = false;
-    public bool DeveloperMode { get; set; } = false;
     public string Theme { get; set; } = "Dark"; // "Dark" | "Light"
 
     // ── EMA persistente entre sesiones ───────────────────────────────────────
@@ -110,6 +120,23 @@ public class MonitorConfig
             ? h >= OffPeakStartHour || h < OffPeakEndHour
             : h >= OffPeakStartHour && h < OffPeakEndHour;
         return off ? OffPeakPricePerKwh : PricePerKwh;
+    }
+
+    /// <summary>
+    /// Calcula el costo mensual proyectado considerando si el precio está desactivado (<= 0)
+    /// o si está habilitada la tarifa escalonada (ej. subsidio hasta 350 kWh y excedente más caro).
+    /// </summary>
+    public float CalculateMonthlyCost(float kwhMes)
+    {
+        if (PricePerKwh <= 0) return 0f;
+        if (!UseTieredPricing || kwhMes <= Tier1ThresholdKwh)
+        {
+            return kwhMes * GetCurrentPrice();
+        }
+
+        float baseCost = Tier1ThresholdKwh * GetCurrentPrice();
+        float excessKwh = kwhMes - Tier1ThresholdKwh;
+        return baseCost + (excessKwh * Tier2PricePerKwh);
     }
 
     /// <summary>
@@ -159,6 +186,10 @@ public class MonitorConfig
         }
         catch { return new MonitorConfig(); }
     }
+
+    // ── IPC / API Local ───────────────────────────────────────────────────────────
+    /// <summary>Exponer datos via Named Pipe para JARVIS u otras apps .NET.</summary>
+    public bool PipeServerEnabled { get; set; } = true;
 
     public void Save(string path) =>
         File.WriteAllText(path, JsonSerializer.Serialize(this, _opts));

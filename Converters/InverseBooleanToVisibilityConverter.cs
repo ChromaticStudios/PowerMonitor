@@ -3,29 +3,30 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 
-namespace PowerMonitor.Converters;
-
-/// <summary>
-/// Convierte un booleano a Visibility, invirtiendo el resultado.
-/// True -> Collapsed, False -> Visible
-/// </summary>
-public class InverseBooleanToVisibilityConverter : IValueConverter
+namespace PowerMonitor.Converters
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    /// <summary>
+    /// Convierte un booleano a Visibility, invirtiendo el resultado.
+    /// True -> Collapsed, False -> Visible
+    /// </summary>
+    public class InverseBooleanToVisibilityConverter : IValueConverter
     {
-        if (value is bool b)
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            return b ? Visibility.Collapsed : Visibility.Visible;
+            if (value is bool b)
+            {
+                return b ? Visibility.Collapsed : Visibility.Visible;
+            }
+            return Visibility.Visible; // Default a visible si el valor no es booleano
         }
-        return Visibility.Visible; // Default a visible si el valor no es booleano
-    }
 
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is Visibility v)
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            return v == Visibility.Collapsed;
+            if (value is Visibility v)
+            {
+                return v == Visibility.Collapsed;
+            }
+            return false;
         }
-        return false;
     }
 }

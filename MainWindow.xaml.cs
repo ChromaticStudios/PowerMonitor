@@ -1,20 +1,41 @@
-﻿﻿﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Forms;   // NotifyIcon — UseWindowsForms=true en .csproj
+using System.Windows.Forms;
+using System.Windows.Interop;
 using System.Windows.Media.Animation;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PowerMonitor.Config;
+using PowerMonitor.Services;
 using PowerMonitor.ViewModels;
 
 namespace PowerMonitor;
 
 public partial class MainWindow : Window
 {
+    [DllImport("dwmapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2; // Bordes redondeados modernos estilo Windows 11
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private const int HOTKEY_ID = 9001;
+    private const uint MOD_CONTROL = 0x0002;
+    private const uint MOD_SHIFT = 0x0004;
+    private const uint VK_P = 0x50;
+    private const int WM_HOTKEY = 0x0312;
+
     private readonly MainViewModel _vm;
     private readonly NotifyIcon _tray;
+    private MiniOverlayWindow? _overlay;
     private bool _isForceClosing = false;
+    private IntPtr _windowHandle = IntPtr.Zero;
 
     public MainWindow(MainViewModel vm)
     {
@@ -22,58 +43,148 @@ public partial class MainWindow : Window
         _vm = vm;
         DataContext = vm;
 
-        // Topmost reactivo
         vm.AlwaysOnTopChanged += (_, v) => Topmost = v;
         Topmost = vm.Config.AlwaysOnTop;
 
-        // Icono: busca logo.ico junto al exe, si no encuentra usa logo.png,
-        // y si tampoco existe usa el recurso embebido por defecto.
         _tray = new NotifyIcon { Visible = true };
         _tray.Text = "PowerMonitor";
-
         _tray.MouseClick += TrayIcon_MouseClick;
         BuildTrayMenu();
+
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MainViewModel.TotalWatts) or nameof(MainViewModel.IsSuspended))
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    try
+                    {
+                        var tip = _vm.GetTrayTooltip();
+                        if (tip.Length > 63) tip = tip[..63];
+                        _tray.Text = tip;
+                    }
+                    catch { }
+                });
+            }
+        };
+
+        _vm.RequestToggleOverlay = ToggleOverlay;
+        _vm.ShowNotificationRequested += (_, notif) =>
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                _tray.ShowBalloonTip(3500, notif.Title, notif.Message, notif.IsWarning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            });
+        };
+
+        StateChanged += MainWindow_StateChanged;
+
+        HardwarePipeServer.ShowWindowRequested += OnExternalShowRequested;
+    }
+
+    private void OnExternalShowRequested()
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            _vm.SetWindowVisibility(true);
+            Activate();
+            Focus();
+        });
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        _windowHandle = new WindowInteropHelper(this).Handle;
+
+        // Aplicar esquinas redondeadas nativas de Windows 11
+        try
+        {
+            int preference = DWMWCP_ROUND;
+            DwmSetWindowAttribute(_windowHandle, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        }
+        catch { }
+
+        // Registrar Atajo Global de Teclado (Ctrl + Shift + P) para alternar Mini-HUD
+        try
+        {
+            var source = HwndSource.FromHwnd(_windowHandle);
+            source?.AddHook(HwndHook);
+            RegisterHotKey(_windowHandle, HOTKEY_ID, MOD_CONTROL | MOD_SHIFT, VK_P);
+        }
+        catch { }
+
         var exeDir = AppContext.BaseDirectory;
-        var ico = Path.Combine(exeDir, "Power-Monitor.ico");
-        var devIco = Path.Combine(exeDir, "..", "..", "..", "Power-Monitor.ico");
-        var png = Path.Combine(exeDir, "Chromatic-Studios-Black.png");
+
+        // Buscar primero el icono oficial de la app (Power-Monitor.ico)
+        var icoCandidates = new[]
+        {
+            Path.Combine(exeDir, "Power-Monitor.ico"),
+            Path.Combine(exeDir, "Power_Monitor.ico"),
+            Path.Combine(exeDir, "Power-Monitor-by-Chromatic.ico"),
+            Path.GetFullPath(Path.Combine(exeDir, "..", "..", "..", "Power-Monitor.ico")),
+            Path.Combine(exeDir, "Chromatic-Studios-Emblem.ico"),
+            Path.Combine(exeDir, "Assets", "Chromatic-Emblem.png"),
+            Path.Combine(exeDir, "Chromatic-Studios-Black.ico"),
+            Path.Combine(exeDir, "Power-Monitor.jpg"),
+            Path.Combine(exeDir, "Chromatic-Studios-Black.jpg")
+        };
+
+        string? foundFile = icoCandidates.FirstOrDefault(File.Exists);
 
         try
         {
-            if (File.Exists(ico))
+            if (foundFile is not null)
             {
-                _tray.Icon = new System.Drawing.Icon(ico);
-                this.Icon = BitmapFrame.Create(new Uri(ico, UriKind.Absolute));
-                this.Icon = new BitmapImage(new Uri(ico)); // Más fiable para Taskbar
-            }
-            else if (File.Exists(devIco))
-            {
-                _tray.Icon = new System.Drawing.Icon(devIco);
-                this.Icon = BitmapFrame.Create(new Uri(devIco, UriKind.Absolute));
-                this.Icon = new BitmapImage(new Uri(devIco));
-            }
-            else if (File.Exists(png))
-            {
-                using var bmp = new System.Drawing.Bitmap(png);
-                var hIcon = bmp.GetHicon();
-                _tray.Icon = System.Drawing.Icon.FromHandle(hIcon);
-                this.Icon = BitmapFrame.Create(new Uri(png, UriKind.Absolute)); // También establecer el icono de la ventana desde PNG
+                if (foundFile.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+                {
+                    _tray.Icon = new System.Drawing.Icon(foundFile);
+                    using var stream = File.OpenRead(foundFile);
+                    var decoder = new IconBitmapDecoder(
+                        stream,
+                        BitmapCreateOptions.PreservePixelFormat,
+                        BitmapCacheOption.OnLoad);
+                    this.Icon = decoder.Frames
+                        .OrderByDescending(f => f.PixelWidth)
+                        .First();
+                }
+                else
+                {
+                    using var bmp = new System.Drawing.Bitmap(foundFile);
+                    _tray.Icon = System.Drawing.Icon.FromHandle(bmp.GetHicon());
+                    this.Icon = new BitmapImage(new Uri(foundFile, UriKind.Absolute));
+                }
             }
             else
             {
                 _tray.Icon = System.Drawing.SystemIcons.Application;
-                this.Icon = System.Windows.Application.Current.MainWindow?.Icon; // Fallback al icono de la app si está configurado en XAML
             }
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[IconError] {ex.Message}");
             _tray.Icon = System.Drawing.SystemIcons.Application;
-            this.Icon = System.Windows.Application.Current.MainWindow?.Icon;
+        }
+    }
+
+    // ── Overlay / HUD Flotante ────────────────────────────────────────────────
+
+    private void ToggleOverlay()
+    {
+        if (_overlay is null)
+        {
+            _overlay = new MiniOverlayWindow(_vm);
+            _overlay.Show();
+        }
+        else if (_overlay.IsVisible)
+        {
+            _overlay.Hide();
+        }
+        else
+        {
+            _overlay.Show();
         }
     }
 
@@ -81,7 +192,6 @@ public partial class MainWindow : Window
 
     private void BuildTrayMenu()
     {
-
         var menu = new ContextMenuStrip
         {
             AutoClose = true,
@@ -90,15 +200,18 @@ public partial class MainWindow : Window
             RenderMode = ToolStripRenderMode.System
         };
 
-        // Mostrar ventana
-        var openItem = new ToolStripMenuItem("📂 Abrir PowerMonitor", null, (_, _) => ShowWindow());
-        menu.Items.Add(openItem);
-
+        menu.Items.Add(new ToolStripMenuItem("📂 Abrir PowerMonitor", null, (_, _) => ShowWindow()));
+        menu.Items.Add(new ToolStripMenuItem("📌 Alternar Mini HUD Gamer", null, (_, _) => ToggleOverlay()));
         menu.Items.Add(new ToolStripSeparator());
 
-        // Precisión submenu
         var precisionMenu = new ToolStripMenuItem("🎯 Cambiar Precisión de Polling");
-        var precisiones = new[] { ("Bajo", AccuracyMode.Baja), ("Medio", AccuracyMode.Media), ("Alto", AccuracyMode.Alta), ("Muy Alto", AccuracyMode.MuyAlta) };
+        var precisiones = new[] {
+            ("Bajo",      AccuracyMode.Baja),
+            ("Medio",     AccuracyMode.Media),
+            ("Alto",      AccuracyMode.Alta),
+            ("Muy Alto",  AccuracyMode.MuyAlta),
+            ("Ultra (3x)", AccuracyMode.UltraAlta)
+        };
         foreach (var (nombre, modo) in precisiones)
         {
             precisionMenu.DropDownItems.Add(nombre, null, (_, _) =>
@@ -109,37 +222,35 @@ public partial class MainWindow : Window
         }
         menu.Items.Add(precisionMenu);
 
-        // Suspender submenu
         var suspendMenu = new ToolStripMenuItem("⏸️  Suspender monitoreo");
         foreach (var mins in new[] { 5, 15, 30 })
         {
             int m = mins;
-            suspendMenu.DropDownItems.Add($"{m} minutos", null, (_, _) =>
-                _vm.SuspendCommand.Execute(m.ToString()));
+            suspendMenu.DropDownItems.Add($"{m} minutos", null,
+                (_, _) => _vm.SuspendCommand.Execute(m.ToString()));
         }
-        suspendMenu.DropDownItems.Add("Manual (hasta reanudar)", null, (_, _) =>
-            _vm.SuspendCommand.Execute("0"));
+        suspendMenu.DropDownItems.Add("Manual (hasta reanudar)", null,
+            (_, _) => _vm.SuspendCommand.Execute("0"));
         suspendMenu.DropDownItems.Add(new ToolStripSeparator());
-        suspendMenu.DropDownItems.Add("▶ Reanudar", null, (_, _) =>
-            _vm.ResumeCommand.Execute(null));
+        suspendMenu.DropDownItems.Add("▶ Reanudar", null,
+            (_, _) => _vm.ResumeCommand.Execute(null));
         menu.Items.Add(suspendMenu);
 
         menu.Items.Add(new ToolStripSeparator());
-
-        var closeItem = new ToolStripMenuItem("❌ Cerrar PowerMonitor", null, (_, _) => ForceClose());
-        menu.Items.Add(closeItem);
+        menu.Items.Add(new ToolStripMenuItem("❌ Cerrar PowerMonitor", null, (_, _) => ForceClose()));
 
         _tray.ContextMenuStrip = menu;
 
-        // Actualizar tooltip con watts actuales cada vez que se abre
         menu.Opening += (_, _) =>
-            _tray.Text = _vm.GetTrayTooltip()[..Math.Min(_vm.GetTrayTooltip().Length, 63)];
+        {
+            var tooltip = _vm.GetTrayTooltip();
+            _tray.Text = tooltip[..Math.Min(tooltip.Length, 63)];
+        };
     }
 
     private void TrayIcon_MouseClick(object? sender, MouseEventArgs e)
     {
-        if (e.Button == MouseButtons.Left)
-            ShowWindow();
+        if (e.Button == MouseButtons.Left) ShowWindow();
     }
 
     private void ShowWindow()
@@ -147,25 +258,38 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
-
-        // ⚡ OPTIMIZACIÓN: Notificar al VM que la ventana es visible (reanudar charts)
         _vm.SetWindowVisibility(true);
     }
 
-    // ── Botones del titlebar ──────────────────────────────────────────────────
+    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            _vm.SetWindowVisibility(false);
+            if (_vm.Config.MinimizeToTray)
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    Hide();
+                }, System.Windows.Threading.DispatcherPriority.Background);
+            }
+        }
+        else
+        {
+            _vm.SetWindowVisibility(true);
+        }
+    }
+
+    // ── Botones titlebar ──────────────────────────────────────────────────────
 
     private void MinimizeBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.Config.MinimizeToTray)
         {
             Hide();
-            // ⚡ OPTIMIZACIÓN: Notificar que la ventana no es visible (pausar charts)
             _vm.SetWindowVisibility(false);
-            _tray.ShowBalloonTip(
-                timeout: 2000,
-                tipTitle: "PowerMonitor",
-                tipText: "La app sigue corriendo en la bandeja del sistema.",
-                tipIcon: ToolTipIcon.Info);
+            _tray.ShowBalloonTip(2000, "PowerMonitor",
+                "La app sigue corriendo en la bandeja del sistema.", ToolTipIcon.Info);
         }
         else
         {
@@ -180,11 +304,9 @@ public partial class MainWindow : Window
         {
             Hide();
             _vm.SetWindowVisibility(false);
-            _tray.ShowBalloonTip(
-                timeout: 3000,
-                tipTitle: "PowerMonitor sigue activo",
-                tipText: "El monitoreo continúa en segundo plano.\nHacé clic en el ícono para volver a abrirlo.",
-                tipIcon: ToolTipIcon.Info);
+            _tray.ShowBalloonTip(2500, "PowerMonitor sigue activo",
+                "El monitoreo continúa en segundo plano.\nHacé clic en el ícono para volver a abrirlo.",
+                ToolTipIcon.Info);
         }
         else
         {
@@ -192,12 +314,13 @@ public partial class MainWindow : Window
         }
     }
 
-    // ── Cerrar limpiamente ────────────────────────────────────────────────────
+    // ── Cierre limpio ─────────────────────────────────────────────────────────
 
-    /// <summary>Cierre real: destruye el tray, libera recursos y mata el proceso.</summary>
     public void ForceClose()
     {
         _isForceClosing = true;
+        HardwarePipeServer.ShowWindowRequested -= OnExternalShowRequested;
+        _overlay?.Close();
         _tray.Visible = false;
         _tray.Dispose();
         _vm.Dispose();
@@ -206,16 +329,12 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        // Si el cierre viene del sistema (Alt+F4) y MinimizeToTray está activo,
-        // interceptamos y mandamos a la bandeja en lugar de cerrar.
         if (!_isForceClosing && _vm.Config.MinimizeToTray)
         {
             e.Cancel = true;
             Hide();
-            _tray.ShowBalloonTip(
-                2000, "PowerMonitor sigue activo",
-                "Hacé clic en el ícono de la bandeja para volver a abrirlo.",
-                ToolTipIcon.Info);
+            _tray.ShowBalloonTip(2000, "PowerMonitor sigue activo",
+                "Hacé clic en el ícono de la bandeja para volver a abrirlo.", ToolTipIcon.Info);
             return;
         }
 
@@ -223,10 +342,25 @@ public partial class MainWindow : Window
 
         if (!_isForceClosing)
         {
+            if (_windowHandle != IntPtr.Zero)
+            {
+                try { UnregisterHotKey(_windowHandle, HOTKEY_ID); } catch { }
+            }
+            _overlay?.Close();
             _tray.Visible = false;
             _tray.Dispose();
             _vm.Dispose();
         }
+    }
+
+    private IntPtr HwndHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
+        {
+            ToggleOverlay();
+            handled = true;
+        }
+        return IntPtr.Zero;
     }
 
     // ── Tabs ──────────────────────────────────────────────────────────────────
@@ -236,38 +370,15 @@ public partial class MainWindow : Window
         panel.Visibility = Visibility.Visible;
         if (_vm.LowResourceMode) { panel.Opacity = 1; return; }
 
-        // Animación combinada: fade + slide horizontal suave
         panel.Opacity = 0;
-        var transform = panel.RenderTransform as TranslateTransform;
-        if (transform is null)
-        {
-            transform = new TranslateTransform();
-            panel.RenderTransform = transform;
-        }
-        transform.X = 24;
-
-        var sb = new Storyboard();
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))
-        {
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(fade, panel);
-        Storyboard.SetTargetProperty(fade, new PropertyPath(UIElement.OpacityProperty));
-        sb.Children.Add(fade);
-
-        var slide = new DoubleAnimation(24, 0, TimeSpan.FromMilliseconds(280))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(slide, panel);
-        Storyboard.SetTargetProperty(slide, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.X)"));
-        sb.Children.Add(slide);
-        sb.Begin();
+        var anim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(250))
+        { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+        panel.BeginAnimation(OpacityProperty, anim);
     }
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (PanelDash is null) return; // guard: antes de InitializeComponent
+        if (PanelDash is null) return;
 
         PanelDash.Visibility = Visibility.Collapsed;
         PanelCharts.Visibility = Visibility.Collapsed;
@@ -275,28 +386,11 @@ public partial class MainWindow : Window
         PanelConfig.Visibility = Visibility.Collapsed;
 
         string tabName = "Dashboard";
-        if (TabDash.IsChecked == true)
-        {
-            AnimatePanel(PanelDash);
-            tabName = "Dashboard";
-        }
-        else if (TabCharts.IsChecked == true)
-        {
-            AnimatePanel(PanelCharts);
-            tabName = "Tiempo Real";
-        }
-        else if (TabHistory.IsChecked == true)
-        {
-            AnimatePanel(PanelHistory);
-            tabName = "Histórico";
-        }
-        else if (TabConfig.IsChecked == true)
-        {
-            AnimatePanel(PanelConfig);
-            tabName = "Configuración";
-        }
+        if (TabDash.IsChecked == true) { AnimatePanel(PanelDash); tabName = "Dashboard"; }
+        else if (TabCharts.IsChecked == true) { AnimatePanel(PanelCharts); tabName = "Tiempo Real"; }
+        else if (TabHistory.IsChecked == true) { AnimatePanel(PanelHistory); tabName = "Histórico"; }
+        else if (TabConfig.IsChecked == true) { AnimatePanel(PanelConfig); tabName = "Configuración"; }
 
-        // ⚡ OPTIMIZACIÓN: Notificar al VM sobre tab actual para lazy rendering
         _vm.CurrentTab = tabName;
     }
 }
