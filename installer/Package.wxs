@@ -4,7 +4,8 @@
            Manufacturer="Chromatic Studios"
            Version="0.1.0.0"
            UpgradeCode="4F2A6D3E-9B8C-4E1A-8F5D-7B2C3D4E5F6A"
-           Scope="perMachine">
+           Scope="perMachine"
+           InstallerVersion="500">
     
     <SummaryInformation Description="Instalador oficial de PowerMonitor desarrollado por Chromatic Studios."
                         Manufacturer="Chromatic Studios" />
@@ -17,6 +18,10 @@
     <Icon Id="PowerMonitorIcon" SourceFile="..\Power-Monitor.ico" />
     <Property Id="ARPPRODUCTICON" Value="PowerMonitorIcon" />
     <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
+
+    <!-- Interfaz Gráfica Oficial del Instalador WiX (WixUI) -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
 
     <!-- Estructura de directorios -->
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -31,7 +36,7 @@
                   Target="[INSTALLFOLDER]PowerMonitor.exe"
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="PowerMonitorIcon" />
-        <RegistryValue Root="HKCU"
+        <RegistryValue Root="HKLM"
                        Key="Software\Chromatic Studios\PowerMonitor"
                        Name="Installed"
                        Type="integer"
