@@ -5,7 +5,7 @@
 
 **[Español](README.md) | [English](README.en.md)**
 
-[![Version](https://img.shields.io/badge/version-0.1.0--beta-blue.svg)](https://github.com/SoyLevita/PowerMonitor)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](https://github.com/SoyLevita/PowerMonitor)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6.svg)](https://microsoft.com)
 [![Framework](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com)
 [![License](https://img.shields.io/badge/license-Proprietary%20%2F%20EULA-orange.svg)](TERMS_AND_DISCLAIMER.md)
@@ -19,6 +19,16 @@
 ---
 
 ## ✨ Características Principales
+
+- **🎮 Integración OSD para Juegos (RivaTuner / RTSS / MSI Afterburner):**
+  - Muestra la telemetría eléctrica directamente en pantalla dentro de cualquier juego (DirectX/Vulkan) junto a tus FPS y temperaturas habituales.
+  - Cero ventanas flotantes tapando la pantalla.
+
+- **⚡ Widget Flotante para la Barra de Tareas:**
+  - Micro-indicador acoplable en la esquina inferior derecha al lado del reloj para ver los Watts de reojo en todo momento.
+
+- **🎨 Selector de Temas Visuales en Caliente:**
+  - **Estándar (Dark Slate)**, **OLED (Negro Puro #000000)** y **Chromatic Neon (Ciberpunk)**.
 
 - **⚡ Monitoreo de Hardware en Tiempo Real (1 Hz):**
   - **CPU:** Lectura de energía mediante registros de paquete RAPL (*Running Average Power Limit*) en procesadores Intel Core y AMD Ryzen.

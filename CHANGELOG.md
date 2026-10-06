@@ -6,6 +6,33 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ---
 
+## [0.2.0] — 2026-10-06
+
+### ✨ Fase 2: Gaming OSD, Taskbar Widget & Temas Visuales
+- **Integración Nativa con OSD de RivaTuner Statistics Server (RTSS / MSI Afterburner):**
+  - Inyección de telemetría en tiempo real directamente en la pantalla de cualquier juego (DirectX 11/12, Vulkan, OpenGL).
+  - Muestra una línea de texto estilizada con formato de color nativo de RTSS: `PWR: XX.X W [CPU: XX.X W | GPU: XX.X W]`.
+  - Cero ventanas flotantes tapando el juego; se integra al lado de los FPS y temperaturas nativas de Afterburner.
+  - Opera mediante el segmento de memoria compartida `RTSSSharedMemoryV2` con 0% de sobrecarga si RTSS no está abierto.
+- **Widget Flotante para Barra de Tareas (Taskbar Widget):**
+  - Indicador desacoplable y ultraligero ubicado en la esquina inferior derecha al lado del reloj de Windows.
+  - Muestra el consumo en Watts en vivo con código de colores según nivel de carga.
+  - Arrastrable a cualquier posición de la pantalla, con menú contextual dedicado y clic para abrir la ventana principal.
+  - Activable/desactivable desde la pestaña de Configuración y el menú de la bandeja del sistema.
+- **Motor de Temas Visuales en Tiempo Real:**
+  - **Estándar (Dark Slate):** El tema clásico y equilibrado de PowerMonitor.
+  - **OLED (Negro Puro):** Fondo `#000000` absoluto diseñado para pantallas OLED y paneles de alto contraste.
+  - **Chromatic Neon:** Estilo corporativo ciberpunk con acentos en azul eléctrico, cian neón y violeta profundo.
+  - Cambio instantáneo en caliente sin necesidad de reiniciar la aplicación.
+- **Protección de Instancia Única (Single-Instance Mutex):**
+  - Previene la apertura accidental de múltiples instancias de la aplicación.
+  - Al abrir un nuevo ejecutable, restaura automáticamente la ventana existente a primer plano y sale limpiamente.
+- **Instalador Oficial WiX v5 con Asistente Gráfico:**
+  - Integración completa con `WixUI_InstallDir` y acuerdo de licencia EULA.
+  - Elevación de privilegios UAC nativa para instalación sin errores en `Program Files` y registro en el `PATH`.
+
+---
+
 ## [0.1.0-beta] — 2026-10-05
 
 ### ✨ Novedades y Características Añadidas

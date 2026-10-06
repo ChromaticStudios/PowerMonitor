@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using PowerMonitor.Config;
+using PowerMonitor.Helpers;
 using PowerMonitor.Services;
 using PowerMonitor.ViewModels;
 
@@ -34,6 +35,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm;
     private readonly NotifyIcon _tray;
     private MiniOverlayWindow? _overlay;
+    private TaskbarWidgetWindow? _widgetWindow;
     private bool _isForceClosing = false;
     private IntPtr _windowHandle = IntPtr.Zero;
 
@@ -80,6 +82,19 @@ public partial class MainWindow : Window
         StateChanged += MainWindow_StateChanged;
 
         HardwarePipeServer.ShowWindowRequested += OnExternalShowRequested;
+
+        _widgetWindow = new TaskbarWidgetWindow(
+            openMainWindow: () => Dispatcher.Invoke(ShowWindow),
+            setWidgetEnabled: enabled => _vm.TaskbarWidgetEnabled = enabled
+        );
+
+        _vm.WattsUpdated += watts => Dispatcher.InvokeAsync(() => _widgetWindow?.UpdateWatts(watts));
+        _vm.TaskbarWidgetToggled += enabled => Dispatcher.InvokeAsync(() =>
+        {
+            if (enabled) _widgetWindow?.Show();
+            else _widgetWindow?.Hide();
+        });
+        _vm.ThemeChanged += theme => Dispatcher.InvokeAsync(() => ThemeManager.ApplyTheme(theme, this));
     }
 
     private void OnExternalShowRequested()
@@ -98,6 +113,15 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         _windowHandle = new WindowInteropHelper(this).Handle;
+
+        // Aplicar Tema Visual Configurado
+        ThemeManager.ApplyTheme(_vm.CurrentTheme, this);
+
+        // Mostrar Widget en barra de tareas si está habilitado
+        if (_vm.TaskbarWidgetEnabled)
+        {
+            _widgetWindow?.Show();
+        }
 
         // Aplicar esquinas redondeadas nativas de Windows 11
         try
@@ -202,6 +226,19 @@ public partial class MainWindow : Window
 
         menu.Items.Add(new ToolStripMenuItem("📂 Abrir PowerMonitor", null, (_, _) => ShowWindow()));
         menu.Items.Add(new ToolStripMenuItem("📌 Alternar Mini HUD Gamer", null, (_, _) => ToggleOverlay()));
+
+        var widgetItem = new ToolStripMenuItem("⚡ Widget en Barra de Tareas", null, (_, _) =>
+        {
+            _vm.TaskbarWidgetEnabled = !_vm.TaskbarWidgetEnabled;
+        });
+
+        var rtssItem = new ToolStripMenuItem("🎮 Telemetría en Juegos (RTSS)", null, (_, _) =>
+        {
+            _vm.RtssOsdEnabled = !_vm.RtssOsdEnabled;
+        });
+
+        menu.Items.Add(widgetItem);
+        menu.Items.Add(rtssItem);
         menu.Items.Add(new ToolStripSeparator());
 
         var precisionMenu = new ToolStripMenuItem("🎯 Cambiar Precisión de Polling");
@@ -243,6 +280,8 @@ public partial class MainWindow : Window
 
         menu.Opening += (_, _) =>
         {
+            widgetItem.Checked = _vm.TaskbarWidgetEnabled;
+            rtssItem.Checked = _vm.RtssOsdEnabled;
             var tooltip = _vm.GetTrayTooltip();
             _tray.Text = tooltip[..Math.Min(tooltip.Length, 63)];
         };
@@ -320,6 +359,7 @@ public partial class MainWindow : Window
     {
         _isForceClosing = true;
         HardwarePipeServer.ShowWindowRequested -= OnExternalShowRequested;
+        _widgetWindow?.Close();
         _overlay?.Close();
         _tray.Visible = false;
         _tray.Dispose();
@@ -346,6 +386,7 @@ public partial class MainWindow : Window
             {
                 try { UnregisterHotKey(_windowHandle, HOTKEY_ID); } catch { }
             }
+            _widgetWindow?.Close();
             _overlay?.Close();
             _tray.Visible = false;
             _tray.Dispose();

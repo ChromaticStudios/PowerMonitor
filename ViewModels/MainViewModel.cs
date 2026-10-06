@@ -25,6 +25,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly HardwareReader _reader;
     private readonly ProcessWatcher _procWatcher = new();
     private readonly DiscordRpcService _discord;
+    private readonly RtssService _rtss = new();
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _statsTimer;
     private readonly string _configPath;
@@ -482,11 +483,59 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _config.ShowRealtimePanel = value; OnPropertyChanged(); _config.Save(_configPath); }
     }
 
+    public bool RtssOsdEnabled
+    {
+        get => _config.RtssOsdEnabled;
+        set
+        {
+            if (_config.RtssOsdEnabled != value)
+            {
+                _config.RtssOsdEnabled = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                if (!value) _rtss.ClearOsd();
+            }
+        }
+    }
+
+    public bool TaskbarWidgetEnabled
+    {
+        get => _config.TaskbarWidgetEnabled;
+        set
+        {
+            if (_config.TaskbarWidgetEnabled != value)
+            {
+                _config.TaskbarWidgetEnabled = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TaskbarWidgetToggled?.Invoke(value);
+            }
+        }
+    }
+
+    public string CurrentTheme
+    {
+        get => _config.Theme;
+        set
+        {
+            if (_config.Theme != value)
+            {
+                _config.Theme = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                ThemeChanged?.Invoke(value);
+            }
+        }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // Eventos / Comandos
     // ═════════════════════════════════════════════════════════════════════════
 
     public event EventHandler<bool>? AlwaysOnTopChanged;
+    public event Action<float>? WattsUpdated;
+    public event Action<string>? ThemeChanged;
+    public event Action<bool>? TaskbarWidgetToggled;
 
     public RelayCommand SaveSettingsCommand { get; private set; } = null!;
     public RelayCommand ExportCsvCommand { get; private set; } = null!;
@@ -655,6 +704,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             float cost = (_emaWatts / 1000f * 24f * 30f) * _config.GetCurrentPrice();
             _discord.Update(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, cost);
+
+            if (_config.RtssOsdEnabled)
+            {
+                _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC);
+            }
+            WattsUpdated?.Invoke(snap.TotalWatts);
         }
         finally { _reading = false; }
     }
@@ -1178,5 +1233,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _reader.Dispose();
         _db.Dispose();
         _discord.Dispose();
+        _rtss.Dispose();
     }
 }

@@ -95,8 +95,12 @@ public class MonitorConfig
     public bool AlwaysOnTop { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
     public bool ShowRealtimePanel { get; set; } = true;
-    public bool ShowAdvancedConfig { get; set; } = false;
-    public string Theme { get; set; } = "Dark"; // "Dark" | "Light"
+    public string Theme { get; set; } = "Dark"; // "Dark" | "OLED" | "ChromaticNeon"
+    public bool TaskbarWidgetEnabled { get; set; } = false;
+
+    // ── RTSS (RivaTuner Statistics Server) OSD ────────────────────────────────
+    public bool RtssOsdEnabled { get; set; } = true;
+    public string RtssOsdFormat { get; set; } = "PWR: {watts:F1} W (CPU: {cpu:F1}W | GPU: {gpu:F1}W)";
 
     // ── EMA persistente entre sesiones ───────────────────────────────────────
     public float SavedEmaWatts { get; set; } = 0f;

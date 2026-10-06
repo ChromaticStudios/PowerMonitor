@@ -1007,8 +1007,31 @@
 
                     <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="INTERFAZ"
+                            <TextBlock Text="INTERFAZ Y PERSONALIZACIÓN"
                                        Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
+
+                            <!-- Selector de Tema Visual -->
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Tema Visual:"
+                                           Foreground="{StaticResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBox}" Width="220"
+                                          SelectedValuePath="Tag"
+                                          SelectedValue="{Binding CurrentTheme, Mode=TwoWay}">
+                                    <ComboBoxItem Content="Estándar (Dark Slate)" Tag="Dark"/>
+                                    <ComboBoxItem Content="OLED (Negro Puro)" Tag="OLED"/>
+                                    <ComboBoxItem Content="Chromatic Neon (Ciberpunk)" Tag="ChromaticNeon"/>
+                                </ComboBox>
+                            </Grid>
+
+                            <CheckBox Content="⚡ Widget flotante en Barra de Tareas (Watts en vivo)"
+                                      IsChecked="{Binding TaskbarWidgetEnabled}" Margin="0,0,0,8"/>
+                            <CheckBox Content="🎮 Telemetría en OSD de RivaTuner / RTSS (In-Game)"
+                                      IsChecked="{Binding RtssOsdEnabled}" Margin="0,0,0,8"/>
                             <CheckBox Content="Siempre al frente (Always on Top)"
                                       IsChecked="{Binding AlwaysOnTop}" Margin="0,0,0,6"/>
                             <CheckBox Content="Minimizar a bandeja del sistema"

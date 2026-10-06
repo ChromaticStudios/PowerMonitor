@@ -5,7 +5,7 @@
 
 **[English](README.en.md) | [Español](README.md)**
 
-[![Version](https://img.shields.io/badge/version-0.1.0--beta-blue.svg)](https://github.com/SoyLevita/PowerMonitor)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](https://github.com/SoyLevita/PowerMonitor)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6.svg)](https://microsoft.com)
 [![Framework](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com)
 [![License](https://img.shields.io/badge/license-Proprietary%20%2F%20EULA-orange.svg)](TERMS_AND_DISCLAIMER.md)
@@ -19,6 +19,16 @@
 ---
 
 ## ✨ Key Features
+
+- **🎮 RivaTuner (RTSS) / MSI Afterburner In-Game OSD:**
+  - Streams real-time power telemetry directly into your on-screen display inside any DirectX/Vulkan game alongside FPS and temperatures.
+  - Zero overlay windows obstructing the game view.
+
+- **⚡ Floating Taskbar Widget:**
+  - Discreet, draggable indicator positioned right above or beside the Windows clock for glanceable power monitoring.
+
+- **🎨 Live UI Themes:**
+  - **Standard (Dark Slate)**, **OLED (True Black #000000)**, and **Chromatic Neon (Cyberpunk)**.
 
 - **⚡ Real-Time Hardware Telemetry (1 Hz):**
   - **CPU:** Physical package energy readings via Intel RAPL (*Running Average Power Limit*) and AMD Ryzen MSRs.
