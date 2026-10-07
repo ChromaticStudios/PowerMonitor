@@ -47,6 +47,11 @@ public static class CliHandler
 
         string first = args[0].ToLowerInvariant().TrimStart('-', '/');
 
+        if (first is "gui" or "app" or "window" or "run" or "tray" or "t" or "minimized")
+        {
+            return false;
+        }
+
         if (first is "help" or "h" or "?")
         {
             PrintHelp();

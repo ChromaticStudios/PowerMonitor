@@ -50,39 +50,61 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        // ── Single Instance Check ──
-        // Evita abrir dos ventanas de la aplicación al mismo tiempo
-        bool isAnotherInstanceRunning = false;
-        try
+        // ── Single Instance: Primero verificar si una instancia sana ya está corriendo ──
+        if (TryRestoreExistingInstance())
         {
-            _singleInstanceMutex = new Mutex(true, @"Global\PowerMonitor_SingleInstance_Mutex", out bool createdNew);
-            isAnotherInstanceRunning = !createdNew;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // El mutex ya existe y fue creado por un proceso elevado
-            isAnotherInstanceRunning = true;
-        }
-        catch { }
-
-        if (isAnotherInstanceRunning)
-        {
-            // Notificar a la instancia existente para que restaure su ventana
-            try
-            {
-                using var client = new System.IO.Pipes.NamedPipeClientStream(".", HardwarePipeServer.PIPE_NAME, System.IO.Pipes.PipeDirection.InOut);
-                client.Connect(300);
-                using var writer = new StreamWriter(client) { AutoFlush = true };
-                writer.WriteLine("SHOW");
-            }
-            catch
-            {
-                BringExistingWindowToFront();
-            }
-
             Shutdown(0);
             return;
         }
+
+        // ── Elevación a Administrador ──
+        // Si no tiene privilegios de Administrador, solicitar elevación de inmediato.
+        // IMPORTANTE: Se ejecuta ANTES de crear o adquirir ningún Mutex para evitar
+        // condiciones de carrera entre el proceso lanzador y el proceso elevado hijo.
+        if (!IsAdministrator())
+        {
+            try
+            {
+                var proc = new System.Diagnostics.ProcessStartInfo
+                {
+                    UseShellExecute = true,
+                    WorkingDirectory = Environment.CurrentDirectory,
+                    FileName = Environment.ProcessPath ?? "PowerMonitor.exe",
+                    Verb = "runas",
+                    Arguments = string.Join(" ", e.Args.Select(a => $"\"{a}\""))
+                };
+                System.Diagnostics.Process.Start(proc);
+            }
+            catch { }
+            Shutdown(0);
+            return;
+        }
+
+        // Si somos el proceso elevado: limpiar cualquier proceso zombie colgado previo
+        CleanupZombieProcesses();
+
+        // Adquirir el Mutex Global de Instancia Única
+        try
+        {
+            _singleInstanceMutex = new Mutex(true, @"Global\PowerMonitor_SingleInstance_Mutex", out bool createdNew);
+            if (!createdNew)
+            {
+                if (TryRestoreExistingInstance())
+                {
+                    Shutdown(0);
+                    return;
+                }
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            if (TryRestoreExistingInstance())
+            {
+                Shutdown(0);
+                return;
+            }
+        }
+        catch { }
 
         FrameworkElement.LanguageProperty.OverrideMetadata(
             typeof(FrameworkElement),
@@ -93,25 +115,6 @@ public partial class App : System.Windows.Application
 
         // Optimizar proceso (prioridad, afinidad, EcoQoS en Win11)
         AppOptimizer.Apply();
-
-        // Si se abre la GUI completa y no tiene privilegios de Administrador, solicitar elevación
-        if (!IsAdministrator())
-        {
-            try
-            {
-                var proc = new System.Diagnostics.ProcessStartInfo
-                {
-                    UseShellExecute = true,
-                    WorkingDirectory = Environment.CurrentDirectory,
-                    FileName = Environment.ProcessPath ?? "PowerMonitor.exe",
-                    Verb = "runas"
-                };
-                System.Diagnostics.Process.Start(proc);
-            }
-            catch { }
-            Shutdown(0);
-            return;
-        }
 
         var dbPath = Path.IsPathRooted(config.DatabasePath)
             ? config.DatabasePath
@@ -136,8 +139,24 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private static void BringExistingWindowToFront()
+    private static bool TryRestoreExistingInstance()
     {
+        try
+        {
+            using var client = new System.IO.Pipes.NamedPipeClientStream(".", HardwarePipeServer.PIPE_NAME, System.IO.Pipes.PipeDirection.InOut);
+            client.Connect(250);
+            using var writer = new StreamWriter(client) { AutoFlush = true };
+            using var reader = new StreamReader(client);
+            writer.WriteLine("SHOW");
+            var response = reader.ReadLine();
+            if (response == "OK")
+            {
+                return true;
+            }
+        }
+        catch { }
+
+        // Fallback por Win32 si la ventana existe
         try
         {
             var hWnd = FindWindow(null, "PowerMonitor");
@@ -145,6 +164,30 @@ public partial class App : System.Windows.Application
             {
                 ShowWindow(hWnd, SW_RESTORE);
                 SetForegroundWindow(hWnd);
+                return true;
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
+    private static void CleanupZombieProcesses()
+    {
+        try
+        {
+            var currentPid = Environment.ProcessId;
+            foreach (var proc in System.Diagnostics.Process.GetProcessesByName("PowerMonitor"))
+            {
+                if (proc.Id != currentPid)
+                {
+                    try
+                    {
+                        proc.Kill();
+                        proc.WaitForExit(1000);
+                    }
+                    catch { }
+                }
             }
         }
         catch { }

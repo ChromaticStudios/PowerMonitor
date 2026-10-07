@@ -107,6 +107,8 @@ public partial class MainWindow : Window
             _vm.SetWindowVisibility(true);
             Activate();
             Focus();
+            Topmost = true;
+            Topmost = _vm.Config.AlwaysOnTop;
         });
     }
 
