@@ -95,8 +95,10 @@ public class MonitorConfig
     public bool AlwaysOnTop { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
     public bool ShowRealtimePanel { get; set; } = true;
-    public string Theme { get; set; } = "Dark"; // "Dark" | "OLED" | "ChromaticNeon"
+    public string Theme { get; set; } = "ChromaticNeon"; // "ChromaticNeon" | "Dark" | "OLED"
     public bool TaskbarWidgetEnabled { get; set; } = false;
+    public double? WidgetX { get; set; } = null;
+    public double? WidgetY { get; set; } = null;
 
     // ── RTSS (RivaTuner Statistics Server) OSD ────────────────────────────────
     public bool RtssOsdEnabled { get; set; } = true;

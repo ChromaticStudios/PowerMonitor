@@ -1084,7 +1084,7 @@
                                    RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,10"/>
                             <Image Source="/Assets/Chromatic-Typography.png" Width="180" Height="24"
                                    RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,10"/>
-                            <TextBlock Text="PowerMonitor v0.1 Beta — Edición Comunitaria"
+                            <TextBlock Text="PowerMonitor v0.2.0 Beta — Edición Comunitaria"
                                        FontSize="11" FontWeight="SemiBold"
                                        Foreground="{StaticResource TxtPrimary}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Desarrollado por Gael Graff, CEO - Chromatic Studios"

@@ -682,8 +682,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 }
             }
 
-            // Guardar en DB según intervalo configurado
-            if ((DateTime.Now - _lastDbSave).TotalMinutes >= _config.PollingIntervalMinutes)
+            // Guardar en DB según intervalo configurado (respetando segundos personalizados)
+            if ((DateTime.Now - _lastDbSave).TotalSeconds >= _config.GetEffectivePollingSeconds())
             {
                 var reading = new PowerReading(
                     Timestamp: DateTime.Now,
@@ -1224,6 +1224,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _uiTimer.Stop();
         _statsTimer.Stop();
+
+        try
+        {
+            if (_totalWatts > 0)
+            {
+                var snap = _reader.ReadCurrentWatts();
+                _db.Insert(new PowerReading(
+                    Timestamp: DateTime.Now,
+                    CpuWatts: snap.CpuWatts,
+                    GpuWatts: snap.GpuWatts,
+                    DiskWatts: snap.DiskWatts,
+                    BasalWatts: snap.BasalWatts,
+                    TotalWatts: snap.TotalWatts,
+                    Mode: _config.Accuracy.ToString()));
+            }
+        }
+        catch { }
 
         _config.SavedEmaWatts = _emaWatts;
         _config.SavedEmaCount = _samplesCount;

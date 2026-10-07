@@ -197,7 +197,7 @@ public sealed class ReadingsRepository
                     MIN(total_watts),
                     MAX(total_watts)
                 FROM power_readings
-                WHERE datetime(substr(timestamp,1,19)) >= datetime((SELECT date('now','localtime')),'-7 days')
+                WHERE substr(timestamp,1,10) >= date('now','localtime','-7 days')
                   AND total_watts > 0
                 GROUP BY substr(timestamp,1,10)
                 ORDER BY t;
@@ -217,7 +217,7 @@ public sealed class ReadingsRepository
                     MIN(total_watts),
                     MAX(total_watts)
                 FROM power_readings
-                WHERE datetime(substr(timestamp,1,19)) >= datetime((SELECT date('now','localtime')),'-30 days')
+                WHERE substr(timestamp,1,10) >= date('now','localtime','-30 days')
                   AND total_watts > 0
                 GROUP BY substr(timestamp,1,10)
                 ORDER BY t;
@@ -237,7 +237,7 @@ public sealed class ReadingsRepository
                     MIN(total_watts),
                     MAX(total_watts)
                 FROM power_readings
-                WHERE datetime(substr(timestamp,1,19)) >= datetime((SELECT date('now','localtime')),'-365 days')
+                WHERE substr(timestamp,1,10) >= date('now','localtime','-365 days')
                   AND total_watts > 0
                 GROUP BY substr(timestamp,1,7)
                 ORDER BY t;
@@ -296,7 +296,9 @@ public sealed class ReadingsRepository
             sb.AppendLine();
 
             double totalKwh = 0;
+            double sumWatts = 0;
             int count = 0;
+            DateTime? prevTs = null;
 
             using var r = cmd.ExecuteReader();
             while (r.Read())
@@ -309,9 +311,14 @@ public sealed class ReadingsRepository
                 double total = r.GetDouble(5);
                 string mode = r.GetString(6);
 
-                double kwh = total / 1000.0;
-                double cost = kwh * pricePerKwh;
+                DateTime currentTs = DateTime.TryParse(ts, out var parsed) ? parsed : DateTime.Now;
+                double dtHours = prevTs.HasValue ? Math.Max(0.0001, Math.Min((currentTs - prevTs.Value).TotalHours, 1.0)) : (5.0 / 60.0);
+                prevTs = currentTs;
+
+                double kwh = (total / 1000.0) * dtHours;
+                double cost = (total / 1000.0) * pricePerKwh; // Costo horario instantáneo
                 totalKwh += kwh;
+                sumWatts += total;
                 count++;
 
                 string fecha = ts.Length >= 10 ? ts[..10] : ts;
@@ -322,13 +329,14 @@ public sealed class ReadingsRepository
 
             if (count > 0)
             {
+                double avgWatts = sumWatts / count;
                 sb.AppendLine();
                 sb.AppendLine("# ──────────────────────────────────────────────────────────");
                 sb.AppendLine($"# RESUMEN FINANCIERO ({count} lecturas)");
-                sb.AppendLine($"# kWh acumulados (estimado):  {totalKwh:F3} kWh");
-                sb.AppendLine($"# Costo total estimado:       {currency} {totalKwh * pricePerKwh:N2}");
-                sb.AppendLine($"# Promedio de consumo:        {(totalKwh / count * 1000):F1} W");
-                sb.AppendLine($"# Costo mensual proyectado:   {currency} {(totalKwh / count * 1000 / 1000 * 24 * 30 * pricePerKwh):N2}");
+                sb.AppendLine($"# kWh acumulados (integración): {totalKwh:F3} kWh");
+                sb.AppendLine($"# Costo total acumulado:       {currency} {totalKwh * pricePerKwh:N2}");
+                sb.AppendLine($"# Promedio de consumo:         {avgWatts:F1} W");
+                sb.AppendLine($"# Costo mensual proyectado:    {currency} {(avgWatts / 1000.0 * 24 * 30 * pricePerKwh):N2}");
                 sb.AppendLine("# ══════════════════════════════════════════════════════════");
             }
 

@@ -57,8 +57,9 @@ public partial class App : System.Windows.Application
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
 
-        var exeDir = AppContext.BaseDirectory;
-        var configPath = Path.Combine(exeDir, "config.json");
+        // 💾 Inicializar rutas centralizadas y migrar datos previos si existen
+        AppPaths.EnsureInitialized();
+        var configPath = AppPaths.ConfigPath;
         var config = MonitorConfig.Load(configPath);
 
         // Si se invocó por línea de comandos (ej: PowerMonitor obtain W), procesar de inmediato y salir
@@ -92,6 +93,15 @@ public partial class App : System.Windows.Application
                     Arguments = string.Join(" ", e.Args.Select(a => $"\"{a}\""))
                 };
                 System.Diagnostics.Process.Start(proc);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // El usuario canceló la elevación en el cuadro de UAC
+                System.Windows.MessageBox.Show(
+                    "PowerMonitor requiere privilegios de Administrador para comunicarse con el controlador a nivel de kernel (WinRing0) y leer los sensores de consumo de hardware (Intel RAPL, AMD SMU, GPU y placa madre).\n\nSin permisos de administrador, Windows bloquea el acceso a estos registros por seguridad.",
+                    "PowerMonitor - Permisos de Administrador Requeridos",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
             }
             catch { }
             Shutdown(0);
@@ -138,14 +148,18 @@ public partial class App : System.Windows.Application
         // Optimizar proceso (prioridad, afinidad, EcoQoS en Win11)
         AppOptimizer.Apply();
 
-        var dbPath = Path.IsPathRooted(config.DatabasePath)
-            ? config.DatabasePath
-            : Path.Combine(exeDir, config.DatabasePath);
-
+        var dbPath = AppPaths.DatabasePath;
         var db = new DatabaseService(dbPath);
         var vm = new MainViewModel(config, db, configPath);
 
         var win = new MainWindow(vm);
+
+        // Prevenir bloqueo del apagado de Windows (Shutdown Hang)
+        SessionEnding += (s, se) =>
+        {
+            try { win.ForceClose(); } catch { }
+        };
+
         bool startInTray = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase) 
                                         || a.Equals("-t", StringComparison.OrdinalIgnoreCase)
                                         || a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));

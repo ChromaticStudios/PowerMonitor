@@ -85,7 +85,9 @@ public partial class MainWindow : Window
 
         _widgetWindow = new TaskbarWidgetWindow(
             openMainWindow: () => Dispatcher.Invoke(ShowWindow),
-            setWidgetEnabled: enabled => _vm.TaskbarWidgetEnabled = enabled
+            setWidgetEnabled: enabled => _vm.TaskbarWidgetEnabled = enabled,
+            config: _vm.Config,
+            saveConfig: () => _vm.SaveSettingsCommand.Execute(null)
         );
 
         _vm.WattsUpdated += watts => Dispatcher.InvokeAsync(() => _widgetWindow?.UpdateWatts(watts));
@@ -94,7 +96,12 @@ public partial class MainWindow : Window
             if (enabled) _widgetWindow?.Show();
             else _widgetWindow?.Hide();
         });
-        _vm.ThemeChanged += theme => Dispatcher.InvokeAsync(() => ThemeManager.ApplyTheme(theme, this));
+        _vm.ThemeChanged += theme => Dispatcher.InvokeAsync(() =>
+        {
+            ThemeManager.ApplyTheme(theme, this);
+            _widgetWindow?.ApplyTheme(theme);
+            _overlay?.ApplyTheme(theme);
+        });
     }
 
     private void OnExternalShowRequested()
@@ -310,6 +317,9 @@ public partial class MainWindow : Window
         _vm.SetWindowVisibility(true);
     }
 
+    [DllImport("psapi.dll")]
+    private static extern int EmptyWorkingSet(IntPtr hwProc);
+
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {
         if (WindowState == WindowState.Minimized)
@@ -320,6 +330,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(() =>
                 {
                     Hide();
+                    try { EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); } catch { }
                 }, System.Windows.Threading.DispatcherPriority.Background);
             }
         }
@@ -337,6 +348,7 @@ public partial class MainWindow : Window
         {
             Hide();
             _vm.SetWindowVisibility(false);
+            try { EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); } catch { }
             _tray.ShowBalloonTip(2000, "PowerMonitor",
                 "La app sigue corriendo en la bandeja del sistema.", ToolTipIcon.Info);
         }
@@ -353,6 +365,7 @@ public partial class MainWindow : Window
         {
             Hide();
             _vm.SetWindowVisibility(false);
+            try { EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); } catch { }
             _tray.ShowBalloonTip(2500, "PowerMonitor sigue activo",
                 "El monitoreo continúa en segundo plano.\nHacé clic en el ícono para volver a abrirlo.",
                 ToolTipIcon.Info);
@@ -369,6 +382,10 @@ public partial class MainWindow : Window
     {
         _isForceClosing = true;
         HardwarePipeServer.ShowWindowRequested -= OnExternalShowRequested;
+        if (_windowHandle != IntPtr.Zero)
+        {
+            try { UnregisterHotKey(_windowHandle, HOTKEY_ID); } catch { }
+        }
         _widgetWindow?.Close();
         _overlay?.Close();
         _tray.Visible = false;

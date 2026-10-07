@@ -98,14 +98,13 @@ public sealed class HardwarePipeServer : IDisposable
                 await HandleClientAsync(pipe, ct);
             }
             catch (OperationCanceledException) { break; }
-            catch (IOException) { /* pipe rota, reintentar */ }
+            catch (IOException) { /* pipe desconectada, reescuchar de inmediato */ }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[Pipe] Error loop: {ex.Message}");
+                try { await Task.Delay(100, ct); }
+                catch (OperationCanceledException) { break; }
             }
-
-            try { await Task.Delay(200, ct); }
-            catch (OperationCanceledException) { break; }
         }
     }
 

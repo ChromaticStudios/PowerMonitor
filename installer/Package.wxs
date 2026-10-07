@@ -59,7 +59,7 @@
 
     <!-- Archivos de la aplicación -->
     <ComponentGroup Id="ProductFiles" Directory="INSTALLFOLDER">
-      <Files Include="..\bin\AppPublish\**" />
+      <Files Include="..\bin\Publish\**" />
     </ComponentGroup>
 
     <!-- Features -->

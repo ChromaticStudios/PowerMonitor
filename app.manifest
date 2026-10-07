@@ -5,11 +5,10 @@
     <security>
       <requestedPrivileges>
         <!--
-          asInvoker: permite invocar la CLI (powermonitor obtain W) desde cualquier
-          terminal CMD/PowerShell sin bloquearse por UAC. Si se abre la GUI y no tiene
-          permisos de administrador, App.xaml.cs solicita elevación automáticamente.
+          requireAdministrator: muestra el escudo de UAC en el ícono y solicita elevación
+          automática de administrador por defecto para acceder a los registros de hardware ring-0.
         -->
-        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

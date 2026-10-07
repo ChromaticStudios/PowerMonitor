@@ -26,30 +26,33 @@
 		<Product>PowerMonitor</Product>
 		<Copyright>Copyright © 2026 Chromatic Studios</Copyright>
 
-		<!-- 🔥 RENDIMIENTO -->
+		<!-- 🔥 RENDIMIENTO Y OPTIMIZACIONES EXPERIMENTALES .NET 10 -->
 		<Optimize>true</Optimize>
 		<TieredCompilation>true</TieredCompilation>
 		<TieredPGO>true</TieredPGO>
-		<!-- clave en .NET 10 -->
+		<EnableDynamicPgo>true</EnableDynamicPgo>
 		<ReadyToRun>true</ReadyToRun>
-		<!-- mejor startup -->
+		<PublishReadyToRun>true</PublishReadyToRun>
+		<IlcOptimizationPreference>Speed</IlcOptimizationPreference>
 
-		<!-- 🧠 GC (tu config + ajustes finos) -->
+		<!-- 🧠 GC OPTIMIZADO (Workstation GC ligero para bajo consumo de RAM y CPU) -->
 		<ServerGarbageCollection>false</ServerGarbageCollection>
 		<GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
 		<ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
 
-		<!-- 📦 Tamaño / limpieza -->
+		<!-- 📦 TAMAÑO Y LIMPIEZA DE BINARIOS -->
+		<SatelliteResourceLanguages>es;en</SatelliteResourceLanguages>
 		<PublishTrimmed>false</PublishTrimmed>
-		<!-- OJO: con WPF mejor en false -->
 		<TrimMode>partial</TrimMode>
 
 		<!-- ⚡ CPU -->
 		<PlatformTarget>x64</PlatformTarget>
 		<Prefer32Bit>false</Prefer32Bit>
 
-		<!-- 🧪 Debug -->
-		<DebugType>portable</DebugType>
+		<!-- 🧪 Build reproducible y depuración mínima -->
+		<DebugType>none</DebugType>
+		<DebugSymbols>false</DebugSymbols>
+		<Deterministic>true</Deterministic>
 	</PropertyGroup>
 	<ItemGroup>
 	  <None Include=".github\agents\Agente.agent.md" />
