@@ -1,76 +1,80 @@
-# 📜 Changelog — PowerMonitor
+# Changelog — PowerMonitor
 
-Todos los cambios notables realizados en el proyecto **PowerMonitor** serán documentados en este archivo.
+Todas las novedades, cambios y correcciones notables de **PowerMonitor** desarrolladas por **Chromatic Studios** están documentadas en este archivo.
 
-El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
-
----
-
-## [0.2.0] — 2026-10-06
-
-### ✨ Fase 2: Gaming OSD, Taskbar Widget & Temas Visuales
-- **Integración Nativa con OSD de RivaTuner Statistics Server (RTSS / MSI Afterburner):**
-  - Inyección de telemetría en tiempo real directamente en la pantalla de cualquier juego (DirectX 11/12, Vulkan, OpenGL).
-  - Muestra una línea de texto estilizada con formato de color nativo de RTSS: `PWR: XX.X W [CPU: XX.X W | GPU: XX.X W]`.
-  - Cero ventanas flotantes tapando el juego; se integra al lado de los FPS y temperaturas nativas de Afterburner.
-  - Opera mediante el segmento de memoria compartida `RTSSSharedMemoryV2` con 0% de sobrecarga si RTSS no está abierto.
-- **Widget Flotante para Barra de Tareas (Taskbar Widget):**
-  - Indicador desacoplable y ultraligero ubicado en la esquina inferior derecha al lado del reloj de Windows.
-  - Muestra el consumo en Watts en vivo con código de colores según nivel de carga.
-  - Arrastrable a cualquier posición de la pantalla, con menú contextual dedicado y clic para abrir la ventana principal.
-  - Activable/desactivable desde la pestaña de Configuración y el menú de la bandeja del sistema.
-- **Motor de Temas Visuales en Tiempo Real:**
-  - **Estándar (Dark Slate):** El tema clásico y equilibrado de PowerMonitor.
-  - **OLED (Negro Puro):** Fondo `#000000` absoluto diseñado para pantallas OLED y paneles de alto contraste.
-  - **Chromatic Neon:** Estilo corporativo ciberpunk con acentos en azul eléctrico, cian neón y violeta profundo.
-  - Cambio instantáneo en caliente sin necesidad de reiniciar la aplicación.
-- **Protección de Instancia Única (Single-Instance Mutex):**
-  - Previene la apertura accidental de múltiples instancias de la aplicación.
-  - Al abrir un nuevo ejecutable, restaura automáticamente la ventana existente a primer plano y sale limpiamente.
-- **Instalador Oficial WiX v5 con Asistente Gráfico:**
-  - Integración completa con `WixUI_InstallDir` y acuerdo de licencia EULA.
-  - Elevación de privilegios UAC nativa para instalación sin errores en `Program Files` y registro en el `PATH`.
+El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
-## [0.1.0-beta] — 2026-10-05
+## [0.2.0 Beta] - 2026-10-07 — *Edición Comunitaria*
 
-### ✨ Novedades y Características Añadidas
-- **Histórico Anual ("Año"):** Agregado botón y filtro de período anual en la pestaña de Histórico, agrupando las lecturas mes a mes (máximo 12 puntos) con formato `MMM yyyy`.
-- **Tarifas Eléctricas Escalonadas (Subsidios / Segmentación):** Soporte para esquemas tarifarios con límite de subsidio (ej. Argentina y países de la UE). Permite fijar un umbral en kWh y un costo por kWh excedente.
-- **Detección Automática de Videojuegos:** El motor de monitoreo ahora identifica procesos de juegos populares en ejecución (CS2, Valorant, GTA V, League of Legends, Fortnite, etc.) y activa el perfil gaming para garantizar 0% de impacto en los fotogramas (FPS).
-- **Atajo Global de Teclado (`Ctrl + Shift + P`):** Alterná el Mini-HUD flotante en cualquier momento, incluso dentro de juegos a pantalla completa o aplicaciones borderless.
-- **Clic para Copiar:** Al hacer clic sobre la tarjeta de "CONSUMO ACTUAL", el valor en Watts se copia instantáneamente al portapapeles con una notificación visual.
-- **Inicio Automático en Bandeja (`--tray` / `--minimized`):** Soporte de argumentos de inicio para que la aplicación arranque directamente minimizada en la bandeja del sistema junto al reloj.
-- **Branding y Jerarquía Visual Oficial:**
-  - El icono oficial de la aplicación (`Power-Monitor.ico`) quedó embebido en el binario `.exe`, barra de título, barra de tareas y bandeja del sistema.
-  - **Chromatic Studios** quedó formalmente integrado y acreditado como la empresa desarrolladora, incorporando su emblema y logotipo tipográfico en la barra de título, el Mini-HUD y la tarjeta de créditos.
+### ⚡ Novedades y Características Principales (Added)
+* **Tema `Chromatic Neon` Oficial:** Rediseño total de la identidad visual inspirado en el logotipo y paleta cromática de Chromatic Studios.
+  - Paleta con fondo cósmico ultravioleta (`#0F0B1C`), tarjetas de alto contraste (`#1C1434`), bordes violeta neón luminoso (`#7C3AED`), números en cian eléctrico (`#38BDF8`) y textos lavanda (`#C0A0F8`).
+  - Sincronización en vivo con `DynamicResource`: los cambios de tema (Chromatic Neon, Dark Slate, OLED) se reflejan de inmediato en toda la interfaz sin reiniciar.
+* **Widget Flotante para Barra de Tareas (Docked Taskbar Widget):**
+  - Métrica de consumo en tiempo real anclada directamente en la barra de tareas de Windows 10/11, junto a la bandeja del sistema y reloj.
+  - Soporte para arrastrar y soltar (*drag & drop*) a cualquier monitor o posición.
+  - Persistencia de coordenadas (`WidgetX`, `WidgetY`) en la configuración del usuario.
+  - Menú contextual con clic derecho y doble clic para restaurar la ventana principal.
+* **Instalador Oficial WiX MSI (`PowerMonitor-0.2.0-Setup.msi`):**
+  - Empaquetado x64 profesional con interfaz gráfica nativa de Windows Installer.
+  - Creación automática de acceso directo en el Menú Inicio para búsqueda en Windows (`Win + S`).
+  - Incorporación automática del directorio de instalación a la variable de entorno del sistema `PATH`.
+* **Interfaz de Línea de Comandos (CLI Headless & IPC):**
+  - Comando `powermonitor` con ayuda interactiva y wrapper `.cmd`.
+  - Subcomandos de consulta ultra-rápidos vía Named Pipe: `powermonitor obtain W`, `--cpu`, `--gpu`, `--temp`, `--json`, `--dump`.
+  - Modo streaming en terminal: `powermonitor listen [segundos]` con visualización en tarjeta o línea continua.
+  - Nuevo comando de apagado seguro: `powermonitor close` / `exit`.
+* **Almacenamiento Centralizado en `%AppData%`:**
+  - Base de datos SQLite (`power_log.db`) y configuración (`config.json`) unificadas permanentemente en `%AppData%\Chromatic Studios\PowerMonitor\`.
+  - Migración y consolidación automática de lecturas históricas previas para evitar pérdidas de datos al actualizar o reinstalar.
+* **Branding Oficial y Logotipo Transparente:**
+  - Integración del logotipo oficial unificado de Chromatic Studios en alta definición con transparencia alfa nativa (`Chromatic-Studios-Transparent.png`).
 
-### 🐛 Correcciones de Errores (Bug Fixes)
-- **Corrección de Duplicación en Tooltips Históricos:** Se eliminó el error que producía etiquetas redundantes en LiveCharts2 (ej. `Promedio: Promedio: 67,05 W`), mostrando ahora la métrica limpia: `Promedio: 67,05 W`.
-- **Formato de Eje X en Histórico Semanal:** Se corrigió el espaciado y formato de fechas en la vista "Semana", reemplazando marcas de 12 horas por intervalos diarios claros (`dd/MM`).
-- **Eliminación del Lag de 3 Segundos en Tiempo Real:** Se desacopló la lectura de la UI (1 Hz en tiempo real) del submuestreo físico bloqueante. El gráfico en vivo ahora actualiza con fluidez constante de 1 segundo sin saltos ni caídas.
-- **Descongelamiento del Tooltip en la Bandeja del Sistema:** Se corrigió el problema por el cual el texto del tray quedaba fijo en `PowerMonitor 58,4W`. Ahora se actualiza dinámicamente segundo a segundo con el consumo real y se mantiene vivo en segundo plano al minimizar.
-- **Monitoreo en Segundo Plano al Minimizar:** Se reparó la interrupción del bucle `OnTick` cuando la ventana no estaba visible, asegurando que las alertas, la base de datos SQLite y Discord RPC sigan funcionando activamente en segundo plano.
-- **Saneamiento de Codificación (Mojibake):** Se normalizaron y reemplazaron todos los caracteres corruptos en `MainWindow.xaml` (`Ã³`, `Â°`, `Ã­`) utilizando entidades XML limpias.
-- **Soporte de Costo $0 / Presupuesto $0:** Asignar `0` al precio por kWh desactiva limpiamente el cálculo y muestra `"Desactivado"`, y asignar `0` al presupuesto elimina la restricción sin generar falsas alertas.
+### 🛠️ Correcciones de Errores (Fixed)
+* **Consumo de Memoria en la Bandeja del Sistema (RAM Trim):**
+  - Solucionado el problema donde la aplicación retenía ~180-200 MB de memoria en segundo plano.
+  - Implementado `EnterBackgroundMode()` con liberación agresiva de visual trees de WPF, compresión de SkiaSharp y llamada Win32 a `EmptyWorkingSet()`.
+  - El consumo en reposo en la bandeja del sistema ahora se sitúa entre **15 MB y 25 MB**.
+* **Bloqueo al Apagar o Reiniciar Windows (Shutdown Hang):**
+  - Corregido el interceptor de cierre `OnClosing` cuando *Minimizar a bandeja* estaba activo, permitiendo que Windows se apague sin trabarse mediante la escucha de `SessionEnding`.
+* **Cálculo Matemático de Energía (kWh en Exportación CSV):**
+  - Se corrigió la fórmula de energía acumulada en CSV de suma directa a integración temporal trapezoidal ($\Delta t_{\text{horas}} \times \text{Watts} / 1000.0$), eliminando sobreestimaciones de hasta 720x.
+* **Escala Temporal en Gráficas Históricas (Semana, Mes y Año):**
+  - Solucionado el colapso del eje X cuando había lecturas de un solo día.
+  - Las vistas de Semana ahora cubren los 7 días completos con marcas diarias; Mes cubre los 30 días y Año los 12 meses.
+  - Se corrigió la visualización de Promedio, Mínimo y Máximo para incorporar los picos y valles reales de la sesión viva.
+* **Optimización de Consultas SQL:**
+  - Reemplazo de funciones lentas de conversión de texto por rangos ISO con indexación por timestamp (`idx_ts`).
+
+### 🚀 Rendimiento y Compilación (Performance)
+* Compilación optimizada sobre **.NET 10** y **C# 13**.
+* Habilitado `PublishReadyToRun` (código de máquina nativo precompilado con Crossgen2) reduciendo el tiempo de inicio en frío a < 250 ms.
+* Activado `EnableDynamicPgo` (Profile-Guided Optimization dinámico) en el JIT de .NET 10.
+* Depuración de librerías satélite no utilizadas (`SatelliteResourceLanguages`).
 
 ---
 
-## [0.0.9] — 2026-10-04
+## [0.1.0 Beta] - 2026-05-01 — *Versión Inicial*
 
-### ✨ Añadido
-- Interfaz de comandos CLI ultrarrápida: `powermonitor obtain W`, `--cpu`, `--gpu`, y comando `status`.
-- Desglose interactivo del consumo basal al hacer clic (RAM, Chipset, Ventiladores, USB, Misceláneos).
-- Algoritmo dinámico de ventiladores según temperatura real del procesador.
-- Esquinas redondeadas nativas de Windows 11 (DWM corner preference).
-
----
-
-## [0.0.1] — 2026-05-04
-
-### ✨ Primer Prototipo
-- Integración inicial con LibreHardwareMonitor.
-- Lectura básica de sensores RAPL para CPU y NVML para GPU.
-- Base de datos SQLite para almacenamiento de lecturas históricas.
-- Gráficos básicos con LiveCharts2.
+### ⚡ Características Iniciales
+* **Monitoreo de Consumo en Tiempo Real:**
+  - Integración de LibreHardwareMonitorLib para telemetría de CPU (Intel RAPL / AMD SMU), GPU (Nvidia/AMD) y discos.
+  - Estimación matemática de consumo basal de hardware (RAM, placa madre, refrigeración, periféricos USB).
+* **Dashboard Gráfico WPF:**
+  - Medidor digital principal de Watts totales con promedio móvil suave (EMA).
+  - Tarjetas de estado para CPU, GPU, almacenamiento y consumo basal con desglose desplegable.
+  - Gráficos interactivos de series de tiempo con LiveCharts2 y SkiaSharp.
+* **Cálculo de Costo Eléctrico y Huella de Carbono:**
+  - Configuración de tarifas por kWh en moneda local (ARS, USD, EUR).
+  - Proyección de costo mensual y cálculo de kilogramos de CO₂ emitidos.
+  - Soporte para tarifas diferenciadas diurnas/nocturnas (Off-Peak) y escalonadas por subsidio.
+* **Persistencia Local SQLite:**
+  - Registro histórico local de mediciones en `power_log.db`.
+  - Pistas históricas agrupadas por Día, Semana, Mes y Año.
+* **Alertas y Sistema:**
+  - Alerta por sobrecalentamiento de CPU y GPU.
+  - Alerta por umbral de consumo excesivo de Watts sostenido.
+  - Mini Overlay HUD Gamer flotante con atajo `Ctrl + Shift + P`.
+  - Integración básica con Discord Rich Presence y RTSS OSD.

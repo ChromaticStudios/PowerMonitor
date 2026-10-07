@@ -69,6 +69,18 @@ public static class ThemeManager
             grad.GradientStops.Add(new GradientStop(titleStop2, 1));
             window.Resources["TitleBarBg"] = grad;
 
+            if (System.Windows.Application.Current != null)
+            {
+                System.Windows.Application.Current.Resources["BgMain"] = new SolidColorBrush(bgMain);
+                System.Windows.Application.Current.Resources["BgCard"] = new SolidColorBrush(bgCard);
+                System.Windows.Application.Current.Resources["BgBorder"] = new SolidColorBrush(bgBorder);
+                System.Windows.Application.Current.Resources["BgHover"] = new SolidColorBrush(bgHover);
+                System.Windows.Application.Current.Resources["TxtPrimary"] = new SolidColorBrush(txtPrimary);
+                System.Windows.Application.Current.Resources["TxtMuted"] = new SolidColorBrush(txtMuted);
+                System.Windows.Application.Current.Resources["AccBlue"] = new SolidColorBrush(accBlue);
+                System.Windows.Application.Current.Resources["TitleBarBg"] = grad;
+            }
+
             window.Background = new SolidColorBrush(bgMain);
         }
         catch (Exception ex)

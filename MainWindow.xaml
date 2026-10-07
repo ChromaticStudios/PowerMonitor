@@ -9,8 +9,8 @@
         Icon="Power-Monitor.ico"
         Height="680" Width="840"
         MinHeight="580" MinWidth="720"
-        Background="#0D1117"
-        Foreground="#E6EDF3"
+        Background="{DynamicResource BgMain}"
+        Foreground="{DynamicResource TxtPrimary}"
         FontFamily="Segoe UI"
         WindowStyle="None"
         ResizeMode="CanResize"
@@ -65,9 +65,9 @@
              Sin Storyboard en hover para evitar crash cuando Effect=null.
         â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background"      Value="{StaticResource BgCard}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource BgBorder}"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background"      Value="{DynamicResource BgCard}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource BgBorder}"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
             <Setter Property="CornerRadius"    Value="10"/>
             <Setter Property="Padding"         Value="14,12"/>
             <Setter Property="Effect">
@@ -78,7 +78,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource AccBlue}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccBlue}"/>
                     <Setter Property="Effect">
                         <Setter.Value>
                             <DropShadowEffect Color="#58A6FF" BlurRadius="20"
@@ -94,13 +94,13 @@
         </Style>
 
         <Style x:Key="CardLabel" TargetType="TextBlock">
-            <Setter Property="Foreground"      Value="{StaticResource TxtMuted}"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TxtMuted}"/>
             <Setter Property="FontSize"        Value="10"/>
             <Setter Property="FontWeight"      Value="SemiBold"/>
         </Style>
 
         <Style x:Key="CardValue" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TxtPrimary}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TxtPrimary}"/>
             <Setter Property="FontSize"   Value="20"/>
             <Setter Property="FontWeight" Value="Light"/>
             <Setter Property="Margin"     Value="0,4,0,0"/>
@@ -109,7 +109,7 @@
         <!-- Tab RadioButton -->
         <Style x:Key="TabBtn" TargetType="RadioButton">
             <Setter Property="Background"      Value="Transparent"/>
-            <Setter Property="Foreground"      Value="{StaticResource TxtMuted}"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TxtMuted}"/>
             <Setter Property="FontSize"        Value="12"/>
             <Setter Property="Padding"         Value="18,9"/>
             <Setter Property="BorderThickness" Value="0,0,0,2"/>
@@ -130,15 +130,15 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background"
-                                        Value="{StaticResource BgHover}"/>
+                                        Value="{DynamicResource BgHover}"/>
                                 <Setter Property="Foreground"
-                                        Value="{StaticResource TxtPrimary}"/>
+                                        Value="{DynamicResource TxtPrimary}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter Property="Foreground"
-                                        Value="{StaticResource AccBlue}"/>
+                                        Value="{DynamicResource AccBlue}"/>
                                 <Setter TargetName="b" Property="BorderBrush"
-                                        Value="{StaticResource AccBlue}"/>
+                                        Value="{DynamicResource AccBlue}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -361,22 +361,22 @@
         </Grid.RowDefinitions>
 
         <!-- TITLE BAR -->
-        <Grid Grid.Row="0" Background="{StaticResource TitleBarBg}">
+        <Grid Grid.Row="0" Background="{DynamicResource TitleBarBg}">
 
             <!-- Línea de acento azul en el tope de la ventana -->
             <Border VerticalAlignment="Top" Height="2" Margin="0"
-                    Background="{StaticResource AccBlue}" Opacity="0.7"/>
+                    Background="{DynamicResource AccBlue}" Opacity="0.7"/>
 
             <!-- Logo -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
                 <Image Source="/Power-Monitor.ico" Width="18" Height="18" Margin="0,0,8,0"
                        RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                 <TextBlock Text="PowerMonitor" FontSize="13" FontWeight="SemiBold"
-                           Foreground="{StaticResource TxtPrimary}" VerticalAlignment="Center"/>
+                           Foreground="{DynamicResource TxtPrimary}" VerticalAlignment="Center"/>
                 <Image Source="/Assets/Chromatic-Emblem.png" Width="13" Height="13" Margin="8,1,4,0"
                        RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" ToolTip="Desarrollado por Chromatic Studios"/>
                 <TextBlock Text="by Chromatic Studios" FontSize="10"
-                           Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center" Margin="0,1,0,0"/>
+                           Foreground="{DynamicResource TxtMuted}" VerticalAlignment="Center" Margin="0,1,0,0"/>
             </StackPanel>
 
             <!-- Indicador de estado -->
@@ -385,7 +385,7 @@
                 <Ellipse Width="6" Height="6" Margin="0,0,6,0">
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
-                            <Setter Property="Fill" Value="{StaticResource AccGreen}"/>
+                            <Setter Property="Fill" Value="{DynamicResource AccGreen}"/>
                             <Setter Property="Effect">
                                 <Setter.Value>
                                     <DropShadowEffect Color="#3FB950" ShadowDepth="0"
@@ -394,7 +394,7 @@
                             </Setter>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSuspended}" Value="True">
-                                    <Setter Property="Fill" Value="{StaticResource AccYellow}"/>
+                                    <Setter Property="Fill" Value="{DynamicResource AccYellow}"/>
                                     <Setter Property="Effect">
                                         <Setter.Value>
                                             <DropShadowEffect Color="#D29922" ShadowDepth="0"
@@ -411,7 +411,7 @@
                 </Ellipse>
                 <TextBlock Text="{Binding StatusDisplay}"
                            FontSize="10" FontWeight="SemiBold"
-                           Foreground="{StaticResource TxtMuted}"
+                           Foreground="{DynamicResource TxtMuted}"
                            VerticalAlignment="Center"/>
             </StackPanel>
 
@@ -429,8 +429,8 @@
 
         <!-- TAB STRIP con borde inferior separador -->
         <Border Grid.Row="1"
-                Background="{StaticResource TitleBarBg}"
-                BorderBrush="{StaticResource BgBorder}"
+                Background="{DynamicResource TitleBarBg}"
+                BorderBrush="{DynamicResource BgBorder}"
                 BorderThickness="0,0,0,1">
             <StackPanel Orientation="Horizontal">
                 <RadioButton x:Name="TabDash"    Content="Dashboard"
@@ -548,34 +548,34 @@
                                            Foreground="{StaticResource AccBlue}" FontWeight="SemiBold"/>
                             </Grid>
                             <UniformGrid Columns="5">
-                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="&#x1F9E0; RAM" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
-                                        <TextBlock Text="{Binding DramDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                        <TextBlock Text="&#x1F9E0; RAM" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding DramDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="&#x1F5A7; Chipset" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
-                                        <TextBlock Text="{Binding MotherboardDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                        <TextBlock Text="&#x1F5A7; Chipset" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding MotherboardDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="&#x1F300; Fans/AIO" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
-                                        <TextBlock Text="{Binding FansDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                        <TextBlock Text="&#x1F300; Fans/AIO" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding FansDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="&#x1F50C; USB" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
-                                        <TextBlock Text="{Binding UsbDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                        <TextBlock Text="&#x1F50C; USB" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding UsbDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="#0D1117" CornerRadius="6" Padding="8,6" BorderBrush="{StaticResource BgBorder}" BorderThickness="1">
+                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="&#x1F4E1; I/O Red" FontSize="10" Foreground="{StaticResource TxtMuted}"/>
-                                        <TextBlock Text="{Binding MiscDisplay}" FontSize="13" Foreground="{StaticResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                        <TextBlock Text="&#x1F4E1; I/O Red" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding MiscDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </UniformGrid>
@@ -1080,20 +1080,20 @@
                     <!-- CHROMATIC STUDIOS BRANDING CARD -->
                     <Border Style="{StaticResource Card}" Margin="0,10,0,24">
                         <StackPanel HorizontalAlignment="Center" Margin="16,14">
-                            <Image Source="/Assets/Chromatic-Studios-Official.png"
-                                   Height="95" MaxWidth="320" Stretch="Uniform"
+                            <Image Source="/Assets/Chromatic-Studios-Transparent.png"
+                                   Height="90" MaxWidth="300" Stretch="Uniform"
                                    RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,12"/>
                             <TextBlock Text="PowerMonitor v0.2.0 Beta — Edición Comunitaria"
                                        FontSize="12" FontWeight="SemiBold"
-                                       Foreground="{StaticResource TxtPrimary}" HorizontalAlignment="Center"/>
+                                       Foreground="{DynamicResource TxtPrimary}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Desarrollado por Gael Graff, CEO - Chromatic Studios"
-                                       FontSize="10" Foreground="{StaticResource TxtMuted}"
+                                       FontSize="10" Foreground="{DynamicResource TxtMuted}"
                                        HorizontalAlignment="Center" Margin="0,3,0,0"/>
                             <TextBlock Text="C# 13 / .NET 10 / WPF / SQLite Architecture"
-                                       FontSize="9" Foreground="{StaticResource AccBlue}"
+                                       FontSize="9" Foreground="{DynamicResource AccBlue}"
                                        HorizontalAlignment="Center" Margin="0,3,0,0"/>
                             <TextBlock Text="© 2026 Chromatic Studios. Todos los derechos reservados."
-                                       FontSize="9" Foreground="{StaticResource TxtMuted}"
+                                       FontSize="9" Foreground="{DynamicResource TxtMuted}"
                                        HorizontalAlignment="Center" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>

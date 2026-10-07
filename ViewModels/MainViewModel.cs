@@ -1097,17 +1097,56 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _histAvg.Clear(); _histMin.Clear(); _histMax.Clear();
 
-        var limitDate = period == "Hoy" ? DateTime.Today :
-                        period == "Semana" ? DateTime.Today.AddDays(-7) :
-                        period == "Año" ? DateTime.Today.AddDays(-365) :
-                                             DateTime.Today.AddDays(-30);
-
-        foreach (var p in data)
+        if (period == "Semana")
         {
-            if (p.Time < limitDate) continue;
-            _histAvg.Add(new DateTimePoint(p.Time, p.AvgWatts));
-            _histMin.Add(new DateTimePoint(p.Time, p.MinWatts));
-            _histMax.Add(new DateTimePoint(p.Time, p.MaxWatts));
+            var dict = data.ToDictionary(p => p.Time.Date, p => p);
+            for (int i = 6; i >= 0; i--)
+            {
+                var day = DateTime.Today.AddDays(-i);
+                if (dict.TryGetValue(day, out var p))
+                {
+                    _histAvg.Add(new DateTimePoint(day.AddHours(12), p.AvgWatts));
+                    _histMin.Add(new DateTimePoint(day.AddHours(12), p.MinWatts));
+                    _histMax.Add(new DateTimePoint(day.AddHours(12), p.MaxWatts));
+                }
+                else if (day == DateTime.Today && _sessionMaxWatts > 0)
+                {
+                    _histAvg.Add(new DateTimePoint(day.AddHours(12), _emaWatts));
+                    _histMin.Add(new DateTimePoint(day.AddHours(12), _sessionMinWatts < float.MaxValue ? _sessionMinWatts : _emaWatts));
+                    _histMax.Add(new DateTimePoint(day.AddHours(12), _sessionMaxWatts));
+                }
+            }
+        }
+        else if (period == "Mes")
+        {
+            var dict = data.ToDictionary(p => p.Time.Date, p => p);
+            for (int i = 29; i >= 0; i--)
+            {
+                var day = DateTime.Today.AddDays(-i);
+                if (dict.TryGetValue(day, out var p))
+                {
+                    _histAvg.Add(new DateTimePoint(day.AddHours(12), p.AvgWatts));
+                    _histMin.Add(new DateTimePoint(day.AddHours(12), p.MinWatts));
+                    _histMax.Add(new DateTimePoint(day.AddHours(12), p.MaxWatts));
+                }
+                else if (day == DateTime.Today && _sessionMaxWatts > 0)
+                {
+                    _histAvg.Add(new DateTimePoint(day.AddHours(12), _emaWatts));
+                    _histMin.Add(new DateTimePoint(day.AddHours(12), _sessionMinWatts < float.MaxValue ? _sessionMinWatts : _emaWatts));
+                    _histMax.Add(new DateTimePoint(day.AddHours(12), _sessionMaxWatts));
+                }
+            }
+        }
+        else
+        {
+            var limitDate = period == "Hoy" ? DateTime.Today : DateTime.Today.AddDays(-365);
+            foreach (var p in data)
+            {
+                if (p.Time < limitDate) continue;
+                _histAvg.Add(new DateTimePoint(p.Time, p.AvgWatts));
+                _histMin.Add(new DateTimePoint(p.Time, p.MinWatts));
+                _histMax.Add(new DateTimePoint(p.Time, p.MaxWatts));
+            }
         }
 
         if (period == "Hoy" && _sessionMaxWatts > 0)
@@ -1126,16 +1165,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         UpdateHistoricalXAxis(period);
 
-        if (stats.Count > 0 || (period == "Hoy" && _sessionMaxWatts > 0))
+        if (stats.Count > 0 || _sessionMaxWatts > 0)
         {
             float avgVal = stats.Count > 0 ? stats.AvgWatts : _emaWatts;
             float minVal = stats.Count > 0 ? stats.MinWatts : (_sessionMinWatts < float.MaxValue ? _sessionMinWatts : 0f);
             float maxVal = stats.Count > 0 ? stats.MaxWatts : _sessionMaxWatts;
 
-            if (period == "Hoy")
+            // Incorporar sesión viva si el rango histórico tiene pocas muestras o min/max colapsan
+            if (_sessionMaxWatts > maxVal) maxVal = _sessionMaxWatts;
+            if (_sessionMinWatts > 0 && _sessionMinWatts < float.MaxValue && (_sessionMinWatts < minVal || Math.Abs(maxVal - minVal) < 0.1f))
             {
-                if (_sessionMaxWatts > maxVal) maxVal = _sessionMaxWatts;
-                if (_sessionMinWatts > 0 && _sessionMinWatts < minVal) minVal = _sessionMinWatts;
+                minVal = _sessionMinWatts;
             }
 
             PeriodAvg = $"{avgVal:F2} W";
@@ -1209,10 +1249,26 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         Axis axis = period switch
         {
-            "Hoy" => new DateTimeAxis(TimeSpan.FromHours(1), d => d.ToString("HH:mm")),
-            "Semana" => new DateTimeAxis(TimeSpan.FromDays(1), d => d.ToString("dd/MM")),
-            "Año" => new DateTimeAxis(TimeSpan.FromDays(30), d => d.ToString("MMM yyyy")),
-            _ => new DateTimeAxis(TimeSpan.FromDays(2), d => d.ToString("dd/MM")),
+            "Hoy" => new DateTimeAxis(TimeSpan.FromHours(1), d => d.ToString("HH:mm"))
+            {
+                MinLimit = DateTime.Today.Ticks,
+                MaxLimit = DateTime.Today.AddDays(1).Ticks
+            },
+            "Semana" => new DateTimeAxis(TimeSpan.FromDays(1), d => d.ToString("dd/MM"))
+            {
+                MinLimit = DateTime.Today.AddDays(-6).Ticks,
+                MaxLimit = DateTime.Today.AddHours(23).Ticks
+            },
+            "Año" => new DateTimeAxis(TimeSpan.FromDays(30), d => d.ToString("MMM yyyy"))
+            {
+                MinLimit = DateTime.Today.AddMonths(-11).Ticks,
+                MaxLimit = DateTime.Today.AddDays(1).Ticks
+            },
+            _ => new DateTimeAxis(TimeSpan.FromDays(2), d => d.ToString("dd/MM"))
+            {
+                MinLimit = DateTime.Today.AddDays(-29).Ticks,
+                MaxLimit = DateTime.Today.AddHours(23).Ticks
+            },
         };
 
         axis.LabelsPaint = new SolidColorPaint(colLabel);

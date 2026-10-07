@@ -451,7 +451,7 @@ Modificadores:
     {
         try
         {
-            using var pipe = new NamedPipeClientStream(".", "PowerMonitor_Ipc_Pipe", PipeDirection.InOut);
+            using var pipe = new NamedPipeClientStream(".", HardwarePipeServer.PIPE_NAME, PipeDirection.InOut);
             pipe.Connect(1500);
             using var writer = new StreamWriter(pipe) { AutoFlush = true };
             using var reader = new StreamReader(pipe);
