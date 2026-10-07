@@ -32,6 +32,24 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        AppDomain.CurrentDomain.UnhandledException += (s, ev) =>
+        {
+            try
+            {
+                var ex = ev.ExceptionObject as Exception;
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), ex?.ToString() ?? "Unknown crash");
+            }
+            catch { }
+        };
+        DispatcherUnhandledException += (s, ev) =>
+        {
+            try
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), ev.Exception.ToString());
+            }
+            catch { }
+        };
+
         // 🇦🇷 Configurar Cultura Argentina para decimales con coma y moneda ARS
         var culture = new CultureInfo("es-AR");
         Thread.CurrentThread.CurrentCulture = culture;
@@ -106,9 +124,13 @@ public partial class App : System.Windows.Application
         }
         catch { }
 
-        FrameworkElement.LanguageProperty.OverrideMetadata(
-            typeof(FrameworkElement),
-            new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(culture.IetfLanguageTag)));
+        try
+        {
+            FrameworkElement.LanguageProperty.OverrideMetadata(
+                typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(culture.IetfLanguageTag)));
+        }
+        catch { }
 
         // Tema oscuro para LiveCharts2
         LiveCharts.Configure(cfg => cfg.AddDarkTheme());

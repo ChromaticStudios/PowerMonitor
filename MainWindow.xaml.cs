@@ -117,13 +117,21 @@ public partial class MainWindow : Window
         _windowHandle = new WindowInteropHelper(this).Handle;
 
         // Aplicar Tema Visual Configurado
-        ThemeManager.ApplyTheme(_vm.CurrentTheme, this);
+        try
+        {
+            ThemeManager.ApplyTheme(_vm.CurrentTheme, this);
+        }
+        catch { }
 
         // Mostrar Widget en barra de tareas si está habilitado
-        if (_vm.TaskbarWidgetEnabled)
+        try
         {
-            _widgetWindow?.Show();
+            if (_vm.TaskbarWidgetEnabled)
+            {
+                _widgetWindow?.Show();
+            }
         }
+        catch { }
 
         // Aplicar esquinas redondeadas nativas de Windows 11
         try
