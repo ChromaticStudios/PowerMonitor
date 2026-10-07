@@ -1078,14 +1078,13 @@
                                FontSize="11" Margin="0,8,0,16"/>
 
                     <!-- CHROMATIC STUDIOS BRANDING CARD -->
-                    <Border Style="{StaticResource Card}" Margin="0,10,0,24" Background="#161B22">
-                        <StackPanel HorizontalAlignment="Center" Margin="16,12">
-                            <Image Source="/Assets/Chromatic-Emblem.png" Width="48" Height="48"
-                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,10"/>
-                            <Image Source="/Assets/Chromatic-Typography.png" Width="180" Height="24"
-                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,10"/>
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,24">
+                        <StackPanel HorizontalAlignment="Center" Margin="16,14">
+                            <Image Source="/Assets/Chromatic-Studios-Official.png"
+                                   Height="95" MaxWidth="320" Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,12"/>
                             <TextBlock Text="PowerMonitor v0.2.0 Beta — Edición Comunitaria"
-                                       FontSize="11" FontWeight="SemiBold"
+                                       FontSize="12" FontWeight="SemiBold"
                                        Foreground="{StaticResource TxtPrimary}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Desarrollado por Gael Graff, CEO - Chromatic Studios"
                                        FontSize="10" Foreground="{StaticResource TxtMuted}"

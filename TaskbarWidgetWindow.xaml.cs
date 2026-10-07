@@ -68,10 +68,10 @@ public partial class TaskbarWidgetWindow : Window
                     TxtWatts.Foreground = new SolidColorBrush(Color.FromRgb(230, 237, 243));
                     break;
 
-                default: // ChromaticNeon oficial
-                    PillBorder.Background = new SolidColorBrush(Color.FromArgb(238, 10, 13, 24));
-                    PillBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(45, 35, 80));
-                    IconBolt.Foreground = new SolidColorBrush(Color.FromRgb(80, 167, 255));
+                default: // ChromaticNeon oficial vibrante
+                    PillBorder.Background = new SolidColorBrush(Color.FromArgb(240, 15, 11, 28)); // #0F0B1C
+                    PillBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(124, 58, 237));   // #7C3AED (Borde violeta neón)
+                    IconBolt.Foreground = new SolidColorBrush(Color.FromRgb(56, 189, 248));      // #38BDF8 (Cian neón eléctrico)
                     TxtWatts.Foreground = new SolidColorBrush(Color.FromRgb(255, 255, 255));
                     break;
             }

@@ -42,6 +42,7 @@ public sealed class HardwarePipeServer : IDisposable
 
     // Evento disparado cuando una segunda instancia solicita mostrar la ventana
     public static event Action? ShowWindowRequested;
+    public static event Action? CloseRequested;
 
     // ── API pública ───────────────────────────────────────────────────────────
 
@@ -121,6 +122,17 @@ public sealed class HardwarePipeServer : IDisposable
             {
                 ShowWindowRequested?.Invoke();
                 await writer.WriteLineAsync("OK");
+                return;
+            }
+
+            if (cmd is "EXIT" or "QUIT" or "CLOSE" or "STOP")
+            {
+                await writer.WriteLineAsync("OK");
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(200);
+                    CloseRequested?.Invoke();
+                });
                 return;
             }
 

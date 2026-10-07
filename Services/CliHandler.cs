@@ -60,6 +60,14 @@ public static class CliHandler
             return true;
         }
 
+        if (first is "exit" or "close" or "stop" or "kill" or "quit")
+        {
+            ExecuteCloseCommand();
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
         if (first is "listen" or "watch" or "stream" or "live")
         {
             ExecuteListenLoop(args, config);
@@ -153,6 +161,7 @@ Comandos:
   obtain --dump            Diagnostico profundo: lista todos los componentes y sensores
   status                   Muestra una tarjeta completa formateada con todos los datos
   listen [segundos]        Monitoreo en vivo continuo (headless). Ej: powermonitor listen 1
+  close, exit              Cierra la instancia activa de PowerMonitor en segundo plano
   --help, -h               Muestra esta ayuda
 
 Modificadores:
@@ -435,6 +444,28 @@ Modificadores:
         catch (Exception ex)
         {
             Console.WriteLine($"Error al explorar hardware: {ex.Message}");
+        }
+    }
+
+    private static void ExecuteCloseCommand()
+    {
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", "PowerMonitor_Ipc_Pipe", PipeDirection.InOut);
+            pipe.Connect(1500);
+            using var writer = new StreamWriter(pipe) { AutoFlush = true };
+            using var reader = new StreamReader(pipe);
+            writer.WriteLine("EXIT");
+            var resp = reader.ReadLine();
+            if (resp == "OK")
+            {
+                Console.WriteLine("[PowerMonitor] Instancia detenida correctamente.");
+                return;
+            }
+        }
+        catch
+        {
+            Console.WriteLine("[PowerMonitor] No se encontró ninguna instancia activa.");
         }
     }
 

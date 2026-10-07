@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         StateChanged += MainWindow_StateChanged;
 
         HardwarePipeServer.ShowWindowRequested += OnExternalShowRequested;
+        HardwarePipeServer.CloseRequested += OnExternalCloseRequested;
 
         _widgetWindow = new TaskbarWidgetWindow(
             openMainWindow: () => Dispatcher.Invoke(ShowWindow),
@@ -102,6 +103,11 @@ public partial class MainWindow : Window
             _widgetWindow?.ApplyTheme(theme);
             _overlay?.ApplyTheme(theme);
         });
+    }
+
+    private void OnExternalCloseRequested()
+    {
+        Dispatcher.Invoke(ForceClose);
     }
 
     private void OnExternalShowRequested()
@@ -342,15 +348,36 @@ public partial class MainWindow : Window
 
     // ── Botones titlebar ──────────────────────────────────────────────────────
 
+    private void EnterBackgroundMode(string? message = null)
+    {
+        Hide();
+        _vm.SetWindowVisibility(false);
+
+        // Liberación agresiva de memoria de SkiaSharp, LiveCharts y WPF visual trees
+        Task.Run(async () =>
+        {
+            await Task.Delay(150);
+            GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+            try
+            {
+                EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
+            }
+            catch { }
+        });
+
+        if (!string.IsNullOrEmpty(message))
+        {
+            _tray.ShowBalloonTip(2000, "PowerMonitor", message, ToolTipIcon.Info);
+        }
+    }
+
     private void MinimizeBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.Config.MinimizeToTray)
         {
-            Hide();
-            _vm.SetWindowVisibility(false);
-            try { EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); } catch { }
-            _tray.ShowBalloonTip(2000, "PowerMonitor",
-                "La app sigue corriendo en la bandeja del sistema.", ToolTipIcon.Info);
+            EnterBackgroundMode("La app sigue corriendo en la bandeja del sistema.");
         }
         else
         {
@@ -363,12 +390,7 @@ public partial class MainWindow : Window
     {
         if (_vm.Config.MinimizeToTray)
         {
-            Hide();
-            _vm.SetWindowVisibility(false);
-            try { EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); } catch { }
-            _tray.ShowBalloonTip(2500, "PowerMonitor sigue activo",
-                "El monitoreo continúa en segundo plano.\nHacé clic en el ícono para volver a abrirlo.",
-                ToolTipIcon.Info);
+            EnterBackgroundMode("El monitoreo continúa en segundo plano.\nHacé clic en el ícono para volver a abrirlo.");
         }
         else
         {
@@ -382,6 +404,7 @@ public partial class MainWindow : Window
     {
         _isForceClosing = true;
         HardwarePipeServer.ShowWindowRequested -= OnExternalShowRequested;
+        HardwarePipeServer.CloseRequested -= OnExternalCloseRequested;
         if (_windowHandle != IntPtr.Zero)
         {
             try { UnregisterHotKey(_windowHandle, HOTKEY_ID); } catch { }
@@ -399,9 +422,7 @@ public partial class MainWindow : Window
         if (!_isForceClosing && _vm.Config.MinimizeToTray)
         {
             e.Cancel = true;
-            Hide();
-            _tray.ShowBalloonTip(2000, "PowerMonitor sigue activo",
-                "Hacé clic en el ícono de la bandeja para volver a abrirlo.", ToolTipIcon.Info);
+            EnterBackgroundMode("El monitoreo continúa en segundo plano.\nHacé clic en el ícono para volver a abrirlo.");
             return;
         }
 
@@ -409,6 +430,8 @@ public partial class MainWindow : Window
 
         if (!_isForceClosing)
         {
+            HardwarePipeServer.ShowWindowRequested -= OnExternalShowRequested;
+            HardwarePipeServer.CloseRequested -= OnExternalCloseRequested;
             if (_windowHandle != IntPtr.Zero)
             {
                 try { UnregisterHotKey(_windowHandle, HOTKEY_ID); } catch { }

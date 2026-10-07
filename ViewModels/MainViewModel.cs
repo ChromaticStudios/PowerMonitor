@@ -46,6 +46,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Optimización ─────────────────────────────────────────────────────────
     private bool _isWindowVisible = true;
+    private SensorSnapshot _lastSnapshot;
     private DateTime _lastTopProcessUpdate = DateTime.MinValue;
     private string _currentTab = "Dashboard";
 
@@ -637,6 +638,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (IsSuspended) ResumeCommand.Execute(null);
 
             var snap = await Task.Run(() => _reader.ReadCurrentWatts());
+            _lastSnapshot = snap;
 
             // Track picos y valles de la sesión viva
             if (snap.TotalWatts > 0f)
@@ -652,32 +654,53 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             else
                 _emaWatts = _emaWatts * 0.95f + snap.TotalWatts * 0.05f;
 
-            ApplySnapshot(snap);
-
-            // Buffer liviano en memoria y actualización de gráfica solo si la pestaña está activa y visible
-            RecordRealtimePoint(snap);
-
-            // TopProcess con debounce (cada 3s)
-            if ((DateTime.Now - _lastTopProcessUpdate).TotalSeconds >= 3)
+            if (!_isWindowVisible)
             {
-                (string pname, double ppct) = _procWatcher.GetTopProcess();
-                TopProcessDisplay = ppct > 1 ? $"{pname} ({ppct:F0}%)" : "Ocioso";
-                _lastTopProcessUpdate = DateTime.Now;
+                TotalWatts = snap.TotalWatts;
 
-                if (_config.GamingModeAutoDetect)
+                // Periódicamente (cada 2 min) podar la memoria de trabajo a < 25 MB mientras corre en la bandeja
+                if (Environment.TickCount64 - _lastPeriodicTrimTick > 120000)
                 {
-                    string? game = _procWatcher.DetectedGame;
-                    if (!string.IsNullOrEmpty(game) && !_isGamingDetected)
+                    _lastPeriodicTrimTick = Environment.TickCount64;
+                    GC.Collect(1, GCCollectionMode.Forced, false, false);
+                    try { EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); } catch { }
+                }
+            }
+            else
+            {
+                ApplySnapshot(snap);
+                // Buffer liviano en memoria y actualización de gráfica solo si la pestaña está activa y visible
+                RecordRealtimePoint(snap);
+            }
+
+            // TopProcess con debounce: si la ventana es visible cada 3s; en tray solo si el detector de juegos está activo cada 15s
+            double topProcInterval = _isWindowVisible ? 3.0 : 15.0;
+            if (_isWindowVisible || _config.GamingModeAutoDetect)
+            {
+                if ((DateTime.Now - _lastTopProcessUpdate).TotalSeconds >= topProcInterval)
+                {
+                    (string pname, double ppct) = _procWatcher.GetTopProcess();
+                    if (_isWindowVisible)
                     {
-                        _isGamingDetected = true;
-                        ShowNotificationRequested?.Invoke(this, (
-                            "🎮 Modo Gaming Detectado",
-                            $"Juego activo: {game}. Optimizando lecturas para 0% impacto de FPS.",
-                            false));
+                        TopProcessDisplay = ppct > 1 ? $"{pname} ({ppct:F0}%)" : "Ocioso";
                     }
-                    else if (string.IsNullOrEmpty(game) && _isGamingDetected)
+                    _lastTopProcessUpdate = DateTime.Now;
+
+                    if (_config.GamingModeAutoDetect)
                     {
-                        _isGamingDetected = false;
+                        string? game = _procWatcher.DetectedGame;
+                        if (!string.IsNullOrEmpty(game) && !_isGamingDetected)
+                        {
+                            _isGamingDetected = true;
+                            ShowNotificationRequested?.Invoke(this, (
+                                "🎮 Modo Gaming Detectado",
+                                $"Juego activo: {game}. Optimizando lecturas para 0% impacto de FPS.",
+                                false));
+                        }
+                        else if (string.IsNullOrEmpty(game) && _isGamingDetected)
+                        {
+                            _isGamingDetected = false;
+                        }
                     }
                 }
             }
@@ -714,9 +737,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         finally { _reading = false; }
     }
 
+    [System.Runtime.InteropServices.DllImport("psapi.dll")]
+    private static extern int EmptyWorkingSet(IntPtr hwProcess);
+
+    private long _lastPeriodicTrimTick = 0;
+
     public void SetWindowVisibility(bool isVisible)
     {
         _isWindowVisible = isVisible;
+        if (isVisible)
+        {
+            ApplySnapshot(_lastSnapshot);
+            (string pname, double ppct) = _procWatcher.GetTopProcess();
+            TopProcessDisplay = ppct > 1 ? $"{pname} ({ppct:F0}%)" : "Ocioso";
+        }
     }
 
     private void ApplySnapshot(in SensorSnapshot s)

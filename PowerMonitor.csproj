@@ -97,6 +97,9 @@
 	  <Resource Include="Power-Monitor.ico" />
 	  <Resource Include="Assets\Chromatic-Emblem.png" />
 	  <Resource Include="Assets\Chromatic-Typography.png" />
+	  <Resource Include="Assets\Chromatic-Studios-Official.png" />
+	  <Resource Include="Assets\Chromatic-Studios-Black.jpg" />
+	  <Resource Include="Assets\Chromatic-Studios-White.jpg" />
 	  <None Update="Assets\**">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
