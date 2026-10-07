@@ -533,6 +533,77 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool ShowFpsInOsd
+    {
+        get => _config.ShowFpsInOsd;
+        set
+        {
+            if (_config.ShowFpsInOsd != value)
+            {
+                _config.ShowFpsInOsd = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    private float _currentFps;
+    public float CurrentFps
+    {
+        get => _currentFps;
+        private set => Set(ref _currentFps, value);
+    }
+
+    private float _fpsPerWatt;
+    public float FpsPerWatt
+    {
+        get => _fpsPerWatt;
+        private set => Set(ref _fpsPerWatt, value);
+    }
+
+    private float _joulesPerFrame;
+    public float JoulesPerFrame
+    {
+        get => _joulesPerFrame;
+        private set => Set(ref _joulesPerFrame, value);
+    }
+
+    private float _fpsPerKilowatt;
+    public float FpsPerKilowatt
+    {
+        get => _fpsPerKilowatt;
+        private set => Set(ref _fpsPerKilowatt, value);
+    }
+
+    private bool _isGamingActive;
+    public bool IsGamingActive
+    {
+        get => _isGamingActive;
+        private set
+        {
+            if (Set(ref _isGamingActive, value))
+            {
+                OnPropertyChanged(nameof(IsGamingActiveVisibility));
+            }
+        }
+    }
+
+    public Visibility IsGamingActiveVisibility => _isGamingActive ? Visibility.Visible : Visibility.Collapsed;
+
+    private string _activeGameName = "";
+    public string ActiveGameName
+    {
+        get => _activeGameName;
+        private set => Set(ref _activeGameName, value);
+    }
+
+    private string _gamingEfficiencySummary = "";
+    public string GamingEfficiencySummary
+    {
+        get => _gamingEfficiencySummary;
+        private set => Set(ref _gamingEfficiencySummary, value);
+    }
+
     public bool TaskbarWidgetEnabled
     {
         get => _config.TaskbarWidgetEnabled;
@@ -764,7 +835,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (_config.RtssOsdEnabled)
             {
-                _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC);
+                _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, _config.ShowFpsInOsd);
+                var gm = _rtss.CurrentGamingMetrics;
+                CurrentFps = gm.Fps;
+                FpsPerWatt = gm.FpsPerWatt;
+                JoulesPerFrame = gm.JoulesPerFrame;
+                FpsPerKilowatt = gm.FpsPerKilowatt;
+                IsGamingActive = gm.IsActive;
+                ActiveGameName = gm.GameName;
+                GamingEfficiencySummary = gm.IsActive
+                    ? $"{gm.Fps:F0} FPS • {gm.FpsPerWatt:F2} FPS/W ({gm.JoulesPerFrame:F2} J/f)"
+                    : "";
+            }
+            else
+            {
+                IsGamingActive = false;
+                GamingEfficiencySummary = "";
             }
             WattsUpdated?.Invoke(snap.TotalWatts);
         }

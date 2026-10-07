@@ -627,6 +627,36 @@
                         </Grid>
                     </Border>
 
+                    <!-- Asistente de Eficiencia Gaming (FPS x Watt) -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10"
+                            Visibility="{Binding IsGamingActiveVisibility}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <TextBlock Text="🎮 EFICIENCIA GAMER EN VIVO" Style="{StaticResource CardLabel}"/>
+                                    <TextBlock Text="{Binding ActiveGameName, StringFormat=' [{0}]'}" FontSize="11" Foreground="{DynamicResource TxtMuted}" Margin="6,0,0,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding FpsPerWatt, StringFormat='{}{0:F2} FPS/W'}"
+                                               FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource AccCyan}"/>
+                                    <TextBlock Text="{Binding JoulesPerFrame, StringFormat='{} • {0:F2} J/frame'}"
+                                               FontSize="15" Foreground="{DynamicResource TxtMuted}" VerticalAlignment="Bottom" Margin="8,0,0,4"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <TextBlock Text="RENDIMIENTO" Style="{StaticResource CardLabel}" HorizontalAlignment="Right"/>
+                                <TextBlock Text="{Binding CurrentFps, StringFormat='{}{0:F0} FPS'}"
+                                           FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccGreen}" HorizontalAlignment="Right"/>
+                                <TextBlock Text="{Binding FpsPerKilowatt, StringFormat='{}{0:F0} FPS / kW'}"
+                                           FontSize="11" Foreground="{DynamicResource TxtMuted}" HorizontalAlignment="Right"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
                     <!-- Proceso / Uptime / Último guardado -->
                     <UniformGrid Columns="3">
                         <Border Style="{StaticResource Card}" Margin="0,0,8,0">
@@ -1052,7 +1082,10 @@
                             <CheckBox Content="⚡ Widget flotante en Barra de Tareas (Watts en vivo)"
                                       IsChecked="{Binding TaskbarWidgetEnabled}" Margin="0,0,0,8"/>
                             <CheckBox Content="🎮 Telemetría en OSD de RivaTuner / RTSS (In-Game)"
-                                      IsChecked="{Binding RtssOsdEnabled}" Margin="0,0,0,8"/>
+                                      IsChecked="{Binding RtssOsdEnabled}" Margin="0,0,0,4"/>
+                            <CheckBox Content="   ↳ Mostrar FPS y Eficiencia (FPS/W y Joules/frame)"
+                                      IsChecked="{Binding ShowFpsInOsd}" Margin="20,0,0,8"
+                                      IsEnabled="{Binding RtssOsdEnabled}"/>
                             <CheckBox Content="🚀 Iniciar automáticamente con Windows"
                                       IsChecked="{Binding AutoStartEnabled}" Margin="0,0,0,6"/>
                             <CheckBox Content="🔌 Servidor Local Named Pipe (PowerMonitor-Hardware)"

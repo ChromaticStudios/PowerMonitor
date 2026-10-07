@@ -113,9 +113,18 @@ public class MonitorConfig
     public bool IsBasalExpanded { get; set; } = false;
     public bool SoundAlertsEnabled { get; set; } = false;
 
-    // ── RTSS (RivaTuner Statistics Server) OSD ────────────────────────────────
+    // ── RTSS & Eficiencia Gamer (FPS x Watt) ──────────────────────────────────
     public bool RtssOsdEnabled { get; set; } = true;
+    public bool ShowFpsInOsd { get; set; } = true;
     public string RtssOsdFormat { get; set; } = "PWR: {watts:F1} W (CPU: {cpu:F1}W | GPU: {gpu:F1}W)";
+
+    // ── Enterprise Fleet (0.3.0) ──────────────────────────────────────────────
+    public string EnterpriseRole { get; set; } = "None"; // "None", "Client", "Server"
+    public string EnterpriseServerHost { get; set; } = "127.0.0.1";
+    public int EnterpriseServerPort { get; set; } = 52400;
+    public string EnterpriseDepartment { get; set; } = "General";
+    public string EnterpriseClientTag { get; set; } = "";
+    public int EnterpriseIntervalSeconds { get; set; } = 2;
 
     // ── EMA persistente entre sesiones ───────────────────────────────────────
     public float SavedEmaWatts { get; set; } = 0f;

@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 using PowerMonitor.Config;
 using PowerMonitor.Hardware;
+using PowerMonitor.Services.Enterprise;
 
 namespace PowerMonitor.Services;
 
@@ -63,6 +64,22 @@ public static class CliHandler
         if (first is "exit" or "close" or "stop" or "kill" or "quit")
         {
             ExecuteCloseCommand();
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
+        if (first is "client" or "agent")
+        {
+            ExecuteEnterpriseClient(args, config);
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
+        if (first is "server" or "hub")
+        {
+            ExecuteEnterpriseServer(args, config);
             try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
             Environment.Exit(0);
             return true;
@@ -161,6 +178,10 @@ Comandos:
   obtain --dump            Diagnostico profundo: lista todos los componentes y sensores
   status                   Muestra una tarjeta completa formateada con todos los datos
   listen [segundos]        Monitoreo en vivo continuo (headless). Ej: powermonitor listen 1
+  client                   Agente headless sin GUI para enviar telemetria de esta PC al servidor
+                           Opciones: --server <ip:puerto> --dept <nombre> --tag <nombre> --interval <seg>
+  server                   Hub central para recolectar telemetria de toda la flota en red local
+                           Opciones: --port <puerto>
   close, exit              Cierra la instancia activa de PowerMonitor en segundo plano
   --help, -h               Muestra esta ayuda
 
@@ -467,6 +488,169 @@ Modificadores:
         {
             Console.WriteLine("[PowerMonitor] No se encontró ninguna instancia activa.");
         }
+    }
+
+    private static void ExecuteEnterpriseClient(string[] args, MonitorConfig config)
+    {
+        string? serverHost = null;
+        int? serverPort = null;
+        string? dept = null;
+        string? tag = null;
+        int? interval = null;
+
+        for (int i = 1; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if ((arg.Equals("--server", StringComparison.OrdinalIgnoreCase) || arg.Equals("-s", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                var val = args[++i];
+                if (val.Contains(':'))
+                {
+                    var parts = val.Split(':');
+                    serverHost = parts[0];
+                    if (int.TryParse(parts[1], out int p)) serverPort = p;
+                }
+                else
+                {
+                    serverHost = val;
+                }
+            }
+            else if ((arg.Equals("--port", StringComparison.OrdinalIgnoreCase) || arg.Equals("-p", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                if (int.TryParse(args[++i], out int p)) serverPort = p;
+            }
+            else if ((arg.Equals("--dept", StringComparison.OrdinalIgnoreCase) || arg.Equals("-d", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                dept = args[++i];
+            }
+            else if ((arg.Equals("--tag", StringComparison.OrdinalIgnoreCase) || arg.Equals("-t", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                tag = args[++i];
+            }
+            else if ((arg.Equals("--interval", StringComparison.OrdinalIgnoreCase) || arg.Equals("-i", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                if (int.TryParse(args[++i], out int sec)) interval = sec;
+            }
+        }
+
+        using var client = new EnterpriseClient(config, serverHost, serverPort, dept, tag, interval);
+        
+        bool running = true;
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            running = false;
+        };
+
+        client.LogMessage += msg => Console.WriteLine(msg);
+        client.TelemetrySent += p =>
+        {
+            string time = DateTime.Now.ToString("HH:mm:ss");
+            string cpuStr = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1}W" : "N/D";
+            string gpuStr = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1}W" : "N/D";
+            Console.WriteLine($"[{time}] [TX] {p.TotalWatts,6:F1} W (CPU: {cpuStr} | GPU: {gpuStr}) -> {p.Department}/{p.ClientTag}");
+        };
+
+        Console.WriteLine("==========================================================================");
+        Console.WriteLine("  POWERMONITOR ENTERPRISE CLIENT - MODO AGENTE HEADLESS (0.3.0)");
+        Console.WriteLine($"  Nodo: {tag ?? Environment.MachineName} | Depto: {dept ?? config.EnterpriseDepartment}");
+        Console.WriteLine("  Presiona Ctrl+C para detener el agente.");
+        Console.WriteLine("==========================================================================");
+
+        client.Start();
+
+        while (running)
+        {
+            Thread.Sleep(200);
+        }
+
+        client.Stop();
+        Console.WriteLine("[EnterpriseClient] Agente finalizado limpiamente.");
+    }
+
+    private static void ExecuteEnterpriseServer(string[] args, MonitorConfig config)
+    {
+        int port = config.EnterpriseServerPort;
+        for (int i = 1; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if ((arg.Equals("--port", StringComparison.OrdinalIgnoreCase) || arg.Equals("-p", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                if (int.TryParse(args[++i], out int p)) port = p;
+            }
+        }
+
+        using var server = new EnterpriseServer(port);
+
+        bool running = true;
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            running = false;
+        };
+
+        Console.WriteLine("==========================================================================");
+        Console.WriteLine($"  POWERMONITOR ENTERPRISE SERVER - HUB DE FLOTA (0.3.0)");
+        Console.WriteLine($"  Escuchando en TCP 0.0.0.0:{port}");
+        Console.WriteLine("  Presiona Ctrl+C para detener el servidor.");
+        Console.WriteLine("==========================================================================");
+
+        server.Start();
+
+        while (running)
+        {
+            try
+            {
+                var nodes = server.GetNodes();
+                float totalW = server.GetTotalFleetWatts();
+                float totalKw = server.GetTotalFleetKw();
+                int onlineCount = server.GetOnlineNodesCount();
+                float costPerKwh = config.GetCurrentPrice();
+                float estCostMonth = (totalW / 1000f * 24f * 30f) * costPerKwh;
+
+                try { Console.Clear(); } catch { }
+
+                Console.WriteLine("==========================================================================");
+                Console.WriteLine($"  POWERMONITOR ENTERPRISE SERVER - HUB DE FLOTA [Puerto: {port}]");
+                Console.WriteLine($"  PCs Conectadas: {onlineCount}/{nodes.Count} activas | Flota: {totalKw:F2} kW | Costo Est: ${estCostMonth:N0} ARS/mes");
+                Console.WriteLine("==========================================================================");
+                Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "TOTAL (W)", "ESTADO"));
+                Console.WriteLine("--------------------------------------------------------------------------");
+
+                if (nodes.Count == 0)
+                {
+                    Console.WriteLine("  (Esperando conexión de clientes 'powermonitor client'...)");
+                }
+                else
+                {
+                    foreach (var n in nodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts))
+                    {
+                        var p = n.LatestPacket;
+                        string cpu = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1} W" : "N/D";
+                        string gpu = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1} W" : "N/D";
+                        string status = n.IsOnline ? "ONLINE" : "OFFLINE";
+                        Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}",
+                            Truncate(n.Id, 18),
+                            Truncate(p.Department, 14),
+                            cpu,
+                            gpu,
+                            $"{p.TotalWatts:F1} W",
+                            status));
+                    }
+                }
+                Console.WriteLine("==========================================================================");
+                Console.WriteLine($"[Actualizado: {DateTime.Now:HH:mm:ss} | Ctrl+C para salir]");
+
+                for (int i = 0; i < 15 && running; i++)
+                {
+                    Thread.Sleep(100);
+                }
+            }
+            catch { }
+        }
+
+        server.Stop();
+        Console.WriteLine("[EnterpriseServer] Servidor central detenido limpiamente.");
     }
 
     private static string Truncate(string val, int max) =>

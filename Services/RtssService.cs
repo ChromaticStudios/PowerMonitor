@@ -1,8 +1,18 @@
+using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Text;
 
 namespace PowerMonitor.Services;
+
+public readonly record struct GamingMetrics(
+    bool IsActive,
+    string GameName,
+    float Fps,
+    float FpsPerWatt,
+    float JoulesPerFrame,
+    float FpsPerKilowatt
+);
 
 /// <summary>
 /// Servicio de integración directa con el OSD (On-Screen Display) de RivaTuner Statistics Server (RTSS / MSI Afterburner).
@@ -39,7 +49,9 @@ public sealed class RtssService : IDisposable
     private bool _disposed;
     private bool _hasWrittenBefore;
 
-    public bool UpdateOsd(float totalWatts, float? cpuWatts, float? gpuWatts, float? cpuTempC, float? gpuTempC)
+    public GamingMetrics CurrentGamingMetrics { get; private set; }
+
+    public bool UpdateOsd(float totalWatts, float? cpuWatts, float? gpuWatts, float? cpuTempC, float? gpuTempC, bool showFps = true)
     {
         if (_disposed) return false;
 
@@ -47,6 +59,7 @@ public sealed class RtssService : IDisposable
         if (hMap == IntPtr.Zero)
         {
             _hasWrittenBefore = false;
+            CurrentGamingMetrics = default;
             return false;
         }
 
@@ -62,16 +75,76 @@ public sealed class RtssService : IDisposable
             uint ver = (uint)Marshal.ReadInt32(pBase, 4);
             if (ver < 0x00020000) return false;
 
+            int appEntrySize = Marshal.ReadInt32(pBase, 8);  // dwAppEntrySize
+            int appArrOffset = Marshal.ReadInt32(pBase, 12); // dwAppArrOffset
+            int appArrSize   = Marshal.ReadInt32(pBase, 16); // dwAppArrSize
+
             int osdEntrySize = Marshal.ReadInt32(pBase, 20); // dwOSDEntrySize
             int osdArrOffset = Marshal.ReadInt32(pBase, 24); // dwOSDArrOffset
             int osdArrSize   = Marshal.ReadInt32(pBase, 28); // dwOSDArrSize
 
             if (osdEntrySize <= 0 || osdArrSize <= 0 || osdArrOffset <= 0) return false;
 
+            // Detectar si hay un juego/app 3D corriendo para calcular FPS / Watt
+            float detectedFps = 0f;
+            string detectedGame = "";
+
+            if (appEntrySize >= 296 && appArrOffset > 0 && appArrSize > 0)
+            {
+                for (int i = 0; i < appArrSize; i++)
+                {
+                    IntPtr appEntryPtr = IntPtr.Add(pBase, appArrOffset + (i * appEntrySize));
+                    uint pid = (uint)Marshal.ReadInt32(appEntryPtr, 0);
+                    if (pid == 0) continue;
+
+                    string name = ReadAnsiString(IntPtr.Add(appEntryPtr, 4), 260);
+                    int statFpsRaw = Marshal.ReadInt32(appEntryPtr, 292); // dwStatFramerate (* 10)
+                    int frameTimeUs = Marshal.ReadInt32(appEntryPtr, 280); // dwFrameTime (microseconds)
+
+                    float fps = 0f;
+                    if (statFpsRaw > 0)
+                    {
+                        fps = statFpsRaw / 10.0f;
+                    }
+                    else if (frameTimeUs > 0)
+                    {
+                        fps = 1_000_000.0f / frameTimeUs;
+                    }
+
+                    if (fps > 0)
+                    {
+                        detectedFps = fps;
+                        detectedGame = Path.GetFileName(name);
+                        break;
+                    }
+                }
+            }
+
+            if (detectedFps > 0)
+            {
+                float fpsPerWatt = totalWatts > 0 ? (detectedFps / totalWatts) : 0f;
+                float joulesPerFrame = detectedFps > 0 ? (totalWatts / detectedFps) : 0f;
+                float fpsPerKw = fpsPerWatt * 1000f;
+                CurrentGamingMetrics = new GamingMetrics(true, detectedGame, detectedFps, fpsPerWatt, joulesPerFrame, fpsPerKw);
+            }
+            else
+            {
+                CurrentGamingMetrics = default;
+            }
+
             // Formatear texto con formato de color nativo de RTSS (<C=RRGGBB>)
             string cpuStr = cpuWatts.HasValue ? $"{cpuWatts.Value:F1}W" : "N/D";
             string gpuStr = gpuWatts.HasValue ? $"{gpuWatts.Value:F1}W" : "N/D";
-            string text = $"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>  [CPU: {cpuStr} | GPU: {gpuStr}]";
+            
+            string text;
+            if (CurrentGamingMetrics.IsActive && showFps)
+            {
+                text = $"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>  [CPU: {cpuStr} | GPU: {gpuStr}] | <C=00FF7F>{CurrentGamingMetrics.Fps:F0} FPS<C> (<C=FFD700>{CurrentGamingMetrics.FpsPerWatt:F2} FPS/W<C>)";
+            }
+            else
+            {
+                text = $"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>  [CPU: {cpuStr} | GPU: {gpuStr}]";
+            }
 
             // Buscar slot propio o libre
             int targetIndex = -1;

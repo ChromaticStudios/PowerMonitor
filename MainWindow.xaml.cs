@@ -190,6 +190,9 @@ public partial class MainWindow : Window
         }
         catch { }
 
+        // Obtener HWND nativo de la ventana
+        _windowHandle = new WindowInteropHelper(this).EnsureHandle();
+
         // Aplicar esquinas redondeadas nativas de Windows 11
         try
         {
@@ -203,6 +206,7 @@ public partial class MainWindow : Window
         {
             var source = HwndSource.FromHwnd(_windowHandle);
             source?.AddHook(HwndHook);
+            ComponentDispatcher.ThreadFilterMessage += ComponentDispatcher_ThreadFilterMessage;
             RegisterHotKey(_windowHandle, HOTKEY_ID, MOD_CONTROL | MOD_SHIFT, VK_P);
         }
         catch { }
@@ -477,6 +481,7 @@ public partial class MainWindow : Window
         {
             try { UnregisterHotKey(_windowHandle, HOTKEY_ID); } catch { }
         }
+        try { ComponentDispatcher.ThreadFilterMessage -= ComponentDispatcher_ThreadFilterMessage; } catch { }
         _widgetWindow?.Close();
         _overlay?.Close();
         _tray.Visible = false;
@@ -505,11 +510,21 @@ public partial class MainWindow : Window
             {
                 try { UnregisterHotKey(_windowHandle, HOTKEY_ID); } catch { }
             }
+            try { ComponentDispatcher.ThreadFilterMessage -= ComponentDispatcher_ThreadFilterMessage; } catch { }
             _widgetWindow?.Close();
             _overlay?.Close();
             _tray.Visible = false;
             _tray.Dispose();
             _vm.Dispose();
+        }
+    }
+
+    private void ComponentDispatcher_ThreadFilterMessage(ref MSG msg, ref bool handled)
+    {
+        if (msg.message == WM_HOTKEY && (int)msg.wParam == HOTKEY_ID)
+        {
+            ToggleOverlay();
+            handled = true;
         }
     }
 
