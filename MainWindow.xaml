@@ -791,6 +791,27 @@
                                     <ComboBoxItem Content="Ultra Alta (3x)"     Tag="{x:Static config:AccuracyMode.UltraAlta}"/>
                                 </ComboBox>
                             </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Eficiencia de fuente (PSU):"
+                                           Foreground="{DynamicResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Column="1" Width="200"
+                                          Style="{StaticResource DarkComboBox}"
+                                          ItemContainerStyle="{StaticResource DarkComboBoxItem}"
+                                          SelectedValue="{Binding SelectedPsuEfficiency}"
+                                          SelectedValuePath="Tag">
+                                    <ComboBoxItem Content="Sin corrección (100% ideal)" Tag="{x:Static config:PsuEfficiency.None}"/>
+                                    <ComboBoxItem Content="80 Plus Bronze (~82%)"        Tag="{x:Static config:PsuEfficiency.PlusBronze}"/>
+                                    <ComboBoxItem Content="80 Plus Silver (~87%)"        Tag="{x:Static config:PsuEfficiency.PlusSilver}"/>
+                                    <ComboBoxItem Content="80 Plus Gold (~90%)"          Tag="{x:Static config:PsuEfficiency.PlusGold}"/>
+                                    <ComboBoxItem Content="80 Plus Platinum (~92%)"      Tag="{x:Static config:PsuEfficiency.PlusPlatinum}"/>
+                                    <ComboBoxItem Content="80 Plus Titanium (~94%)"      Tag="{x:Static config:PsuEfficiency.PlusTitanium}"/>
+                                </ComboBox>
+                            </Grid>
                             <CheckBox Content="Precisi&#xF3;n Ultra Espec&#xED;fica (x3 CPU)"
                                       IsChecked="{Binding UltraSpecificPrecision}"
                                       Margin="0,8,0,0"
@@ -1032,6 +1053,10 @@
                                       IsChecked="{Binding TaskbarWidgetEnabled}" Margin="0,0,0,8"/>
                             <CheckBox Content="🎮 Telemetría en OSD de RivaTuner / RTSS (In-Game)"
                                       IsChecked="{Binding RtssOsdEnabled}" Margin="0,0,0,8"/>
+                            <CheckBox Content="🚀 Iniciar automáticamente con Windows"
+                                      IsChecked="{Binding AutoStartEnabled}" Margin="0,0,0,6"/>
+                            <CheckBox Content="🔌 Servidor Local Named Pipe (PowerMonitor-Hardware)"
+                                      IsChecked="{Binding PipeServerEnabled}" Margin="0,0,0,6"/>
                             <CheckBox Content="Siempre al frente (Always on Top)"
                                       IsChecked="{Binding AlwaysOnTop}" Margin="0,0,0,6"/>
                             <CheckBox Content="Minimizar a bandeja del sistema"

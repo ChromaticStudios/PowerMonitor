@@ -61,6 +61,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (Set(ref _currentTab, value))
             {
+                _config.ActiveTab = value;
+                _config.Save(_configPath);
                 if (value == "Tiempo Real" && _config.ShowRealtimePanel)
                 {
                     SyncRealtimeChartFromBuffer();
@@ -138,7 +140,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _statsTimer.Tick += (_, _) => RefreshHistoricalStats();
         _statsTimer.Start();
 
-        LoadHistoricalChart("Hoy");
+        LoadHistoricalChart(string.IsNullOrWhiteSpace(_config.SelectedPeriod) ? "Hoy" : _config.SelectedPeriod);
 
         if (_config.PipeServerEnabled)
         {
@@ -204,20 +206,44 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         $"• Red / Audio / VRM: {_basalDetail.MiscWatts:F2} W\n" +
         $"Total Basal: {_basalDetail.Total:F2} W";
 
-    private bool _isBasalExpanded = false;
     public bool IsBasalExpanded
     {
-        get => _isBasalExpanded;
+        get => _config.IsBasalExpanded;
         set
         {
-            if (Set(ref _isBasalExpanded, value))
+            if (_config.IsBasalExpanded != value)
+            {
+                _config.IsBasalExpanded = value;
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(BasalToggleHint));
+                _config.Save(_configPath);
+            }
         }
     }
-    public string BasalToggleHint => _isBasalExpanded ? "▲ Clic p/ ocultar" : "▼ Clic p/ desglose";
+    public string BasalToggleHint => IsBasalExpanded ? "▲ Clic p/ ocultar" : "▼ Clic p/ desglose";
 
     public bool GpuIncludedInCpu { get; }
     public string GpuLabel { get; }
+
+    public PsuEfficiency SelectedPsuEfficiency
+    {
+        get => _config.PsuEfficiency;
+        set
+        {
+            if (_config.PsuEfficiency != value)
+            {
+                _config.PsuEfficiency = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WallWattsDisplay));
+                RefreshCost();
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    public string WallWattsDisplay => _config.PsuEfficiency == PsuEfficiency.None
+        ? $"{_totalWatts:F1} W"
+        : $"{(_totalWatts * _config.GetPsuFactor()):F1} W (Pared)";
 
     // ═════════════════════════════════════════════════════════════════════════
     // Propiedades GRÁFICOS
@@ -234,7 +260,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedPeriod
     {
         get => _selectedPeriod;
-        set { if (Set(ref _selectedPeriod, value)) LoadHistoricalChart(value, force: true); }
+        set
+        {
+            if (Set(ref _selectedPeriod, value))
+            {
+                _config.SelectedPeriod = value;
+                _config.Save(_configPath);
+                LoadHistoricalChart(value, force: true);
+            }
+        }
     }
 
     private string _periodMin = "---", _periodMax = "---", _periodAvg = "---";

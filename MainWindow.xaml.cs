@@ -127,7 +127,51 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        _windowHandle = new WindowInteropHelper(this).Handle;
+        // Restaurar posición, tamaño y pestaña persistentes de la ventana
+        try
+        {
+            if (_vm.Config.WindowX.HasValue && _vm.Config.WindowY.HasValue &&
+                _vm.Config.WindowWidth.HasValue && _vm.Config.WindowHeight.HasValue)
+            {
+                double left = _vm.Config.WindowX.Value;
+                double top = _vm.Config.WindowY.Value;
+                double width = Math.Max(MinWidth, _vm.Config.WindowWidth.Value);
+                double height = Math.Max(MinHeight, _vm.Config.WindowHeight.Value);
+
+                if (left >= SystemParameters.VirtualScreenLeft - 100 &&
+                    left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth &&
+                    top >= SystemParameters.VirtualScreenTop - 100 &&
+                    top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
+                {
+                    Left = left;
+                    Top = top;
+                    Width = width;
+                    Height = height;
+                }
+            }
+
+            if (_vm.Config.WindowMaximized)
+            {
+                WindowState = WindowState.Maximized;
+            }
+
+            switch (_vm.Config.ActiveTab)
+            {
+                case "Tiempo Real":
+                    TabCharts.IsChecked = true;
+                    break;
+                case "Histórico":
+                    TabHistory.IsChecked = true;
+                    break;
+                case "Configuración":
+                    TabConfig.IsChecked = true;
+                    break;
+                default:
+                    TabDash.IsChecked = true;
+                    break;
+            }
+        }
+        catch { }
 
         // Aplicar Tema Visual Configurado
         try
@@ -375,6 +419,7 @@ public partial class MainWindow : Window
 
     private void MinimizeBtn_Click(object sender, RoutedEventArgs e)
     {
+        SaveWindowBounds();
         if (_vm.Config.MinimizeToTray)
         {
             EnterBackgroundMode("La app sigue corriendo en la bandeja del sistema.");
@@ -388,6 +433,7 @@ public partial class MainWindow : Window
 
     private void CloseBtn_Click(object sender, RoutedEventArgs e)
     {
+        SaveWindowBounds();
         if (_vm.Config.MinimizeToTray)
         {
             EnterBackgroundMode("El monitoreo continúa en segundo plano.\nHacé clic en el ícono para volver a abrirlo.");
@@ -400,8 +446,30 @@ public partial class MainWindow : Window
 
     // ── Cierre limpio ─────────────────────────────────────────────────────────
 
+    private void SaveWindowBounds()
+    {
+        try
+        {
+            if (WindowState == WindowState.Normal)
+            {
+                _vm.Config.WindowX = Left;
+                _vm.Config.WindowY = Top;
+                _vm.Config.WindowWidth = Width;
+                _vm.Config.WindowHeight = Height;
+                _vm.Config.WindowMaximized = false;
+            }
+            else if (WindowState == WindowState.Maximized)
+            {
+                _vm.Config.WindowMaximized = true;
+            }
+            _vm.SaveSettingsCommand.Execute(null);
+        }
+        catch { }
+    }
+
     public void ForceClose()
     {
+        SaveWindowBounds();
         _isForceClosing = true;
         HardwarePipeServer.ShowWindowRequested -= OnExternalShowRequested;
         HardwarePipeServer.CloseRequested -= OnExternalCloseRequested;
@@ -419,6 +487,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        SaveWindowBounds();
         if (!_isForceClosing && _vm.Config.MinimizeToTray)
         {
             e.Cancel = true;

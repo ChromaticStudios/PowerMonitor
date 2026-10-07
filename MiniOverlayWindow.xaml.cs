@@ -17,9 +17,17 @@ public partial class MiniOverlayWindow : Window
         _vm = vm;
         DataContext = vm;
 
-        // Ubicar en esquina superior derecha de la pantalla
-        Left = SystemParameters.WorkArea.Right - Width - 30;
-        Top = SystemParameters.WorkArea.Top + 30;
+        // Ubicar en coordenadas guardadas o en esquina superior derecha de la pantalla
+        if (vm.Config.OverlayX.HasValue && vm.Config.OverlayY.HasValue)
+        {
+            Left = vm.Config.OverlayX.Value;
+            Top = vm.Config.OverlayY.Value;
+        }
+        else
+        {
+            Left = SystemParameters.WorkArea.Right - Width - 30;
+            Top = SystemParameters.WorkArea.Top + 30;
+        }
 
         ApplyTheme(vm.CurrentTheme);
     }
@@ -51,7 +59,14 @@ public partial class MiniOverlayWindow : Window
     {
         if (e.ChangedButton == MouseButton.Left)
         {
-            DragMove();
+            try
+            {
+                DragMove();
+                _vm.Config.OverlayX = Left;
+                _vm.Config.OverlayY = Top;
+                _vm.SaveSettingsCommand.Execute(null);
+            }
+            catch { }
         }
     }
 

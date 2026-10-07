@@ -99,6 +99,19 @@ public class MonitorConfig
     public bool TaskbarWidgetEnabled { get; set; } = false;
     public double? WidgetX { get; set; } = null;
     public double? WidgetY { get; set; } = null;
+    public double? OverlayX { get; set; } = null;
+    public double? OverlayY { get; set; } = null;
+
+    // ── Ventana y Preferencias de UI Persistentes ────────────────────────────
+    public double? WindowX { get; set; } = null;
+    public double? WindowY { get; set; } = null;
+    public double? WindowWidth { get; set; } = null;
+    public double? WindowHeight { get; set; } = null;
+    public bool WindowMaximized { get; set; } = false;
+    public string ActiveTab { get; set; } = "Dashboard";
+    public string SelectedPeriod { get; set; } = "Hoy";
+    public bool IsBasalExpanded { get; set; } = false;
+    public bool SoundAlertsEnabled { get; set; } = false;
 
     // ── RTSS (RivaTuner Statistics Server) OSD ────────────────────────────────
     public bool RtssOsdEnabled { get; set; } = true;
@@ -129,19 +142,20 @@ public class MonitorConfig
     }
 
     /// <summary>
-    /// Calcula el costo mensual proyectado considerando si el precio está desactivado (<= 0)
-    /// o si está habilitada la tarifa escalonada (ej. subsidio hasta 350 kWh y excedente más caro).
+    /// Calcula el costo mensual proyectado considerando eficiencia de la fuente (PSU),
+    /// si el precio está desactivado (<= 0) o si rige tarifa escalonada (subsidios).
     /// </summary>
     public float CalculateMonthlyCost(float kwhMes)
     {
         if (PricePerKwh <= 0) return 0f;
-        if (!UseTieredPricing || kwhMes <= Tier1ThresholdKwh)
+        float realKwh = kwhMes * GetPsuFactor();
+        if (!UseTieredPricing || realKwh <= Tier1ThresholdKwh)
         {
-            return kwhMes * GetCurrentPrice();
+            return realKwh * GetCurrentPrice();
         }
 
         float baseCost = Tier1ThresholdKwh * GetCurrentPrice();
-        float excessKwh = kwhMes - Tier1ThresholdKwh;
+        float excessKwh = realKwh - Tier1ThresholdKwh;
         return baseCost + (excessKwh * Tier2PricePerKwh);
     }
 
