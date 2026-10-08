@@ -21,6 +21,10 @@ public static class CliHandler
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AttachConsole(int dwProcessId);
+
+    private const int ATTACH_PARENT_PROCESS = -1;
     private const int SW_HIDE = 0;
 
     public static void HideConsoleWindow()
@@ -44,6 +48,12 @@ public static class CliHandler
 
     public static bool TryHandleArgs(string[] args, MonitorConfig config)
     {
+        // 1. Si no hay argumentos: abrir la GUI de escritorio directamente (0 parpadeos, 0 consolas)
+        if (args.Length == 0)
+        {
+            return false;
+        }
+
         try
         {
             SetConsoleOutputCP(65001); // UTF-8
@@ -51,28 +61,6 @@ public static class CliHandler
             Console.OutputEncoding = System.Text.Encoding.UTF8;
         }
         catch { }
-
-        // 1. Si no hay argumentos:
-        if (args.Length == 0)
-        {
-            uint[] procs = new uint[2];
-            uint count = 0;
-            try { count = GetConsoleProcessList(procs, 2); } catch { }
-
-            // Si está corriendo dentro de una consola existente (CMD / PowerShell) o stdout está redirigido:
-            if (count > 1 || Console.IsOutputRedirected)
-            {
-                PrintHelp();
-                try { Console.Out.Flush(); } catch { }
-                Environment.Exit(0);
-                return true;
-            }
-
-            // Invocado por doble clic desde el Explorador de Windows:
-            // Ocultamos de inmediato la consola que crea Windows para un Exe y abrimos la GUI
-            HideConsoleWindow();
-            return false;
-        }
 
         AttachToParentConsole();
 
@@ -172,6 +160,7 @@ public static class CliHandler
     {
         try
         {
+            AttachConsole(ATTACH_PARENT_PROCESS);
             SetConsoleOutputCP(65001); // UTF-8
             SetConsoleCP(65001);
             Console.OutputEncoding = System.Text.Encoding.UTF8;

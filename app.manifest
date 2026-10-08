@@ -5,11 +5,11 @@
     <security>
       <requestedPrivileges>
         <!--
-          asInvoker permite ejecutar comandos CLI (server, client, help, obtain) desde cualquier
-          terminal sin forzar un cuadro UAC que desconecte el proceso de la consola actual.
-          La GUI eleva por software si no cuenta con privilegios en App.xaml.cs.
+          requireAdministrator asegura que Windows eleve directamente la aplicación con permisos
+          de Administrador desde el inicio (necesarios para leer sensores Ring-0 / RAPL / GPU),
+          evitando procesos secundarios, parpadeos de consola o múltiples procesos hijo.
         -->
-        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>
