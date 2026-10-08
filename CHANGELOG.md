@@ -8,11 +8,19 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [0.3.0] - 2026-10-08 — *Edición Enterprise & Headless*
 
+### 📦 Separación de Instaladores Oficiales (Packaging)
+A partir de la versión 0.3.0, PowerMonitor se distribuye en dos paquetes de instalación independientes para optimizar el peso en disco y el perfil de uso:
+* 🖥️ **`PowerMonitor-0.3.0-Setup.msi` (27.4 MB — Edición Desktop):**
+  - **Para quién es:** Gamers, creadores de contenido, entusiastas de hardware y usuarios finales.
+  - **Qué incluye:** Aplicación gráfica completa en WPF, temas visuales dinámicos (*Chromatic Neon*, *Dark Slate*, *OLED*), widget acoplable para la barra de tareas, Mini-HUD Gamer flotante con atajo `Ctrl + Shift + P`, integración con RivaTuner (RTSS) OSD, Discord Rich Presence, modo bandeja con consumo de 15 MB de RAM y herramientas CLI integradas en PATH (`powermonitor`).
+* ⚡ **`PowerMonitor-0.3.0-Headless-Setup.msi` (9.0 MB — Edición Headless):**
+  - **Para quién es:** Servidores (Windows Server / Server Core), centros de cómputo, granjas de renderizado y flotas corporativas de +1.000 PCs.
+  - **Qué incluye:** Ejecutable de consola nativo `PowerMonitor.Headless.exe` con **cero dependencias gráficas** (sin DirectX, SkiaSharp ni WPF). Consumo mínimo de **12 a 18 MB de RAM** y **0.00% de CPU**. Incluye el Hub central de flota, agente cliente de telemetría, menú interactivo al hacer doble clic y comandos CLI integrados en PATH (`powermonitor-headless`).
+
 ### ⚡ Novedades Principales (Added)
 * **PowerMonitor Headless Edition (`PowerMonitor.Headless.exe`):**
-  - Nuevo ejecutable de consola puro con **cero dependencias de interfaz gráfica** (sin WPF, DirectX ni SkiaSharp).
-  - Menú interactivo en terminal al abrirlo con doble clic desde Windows (sin cierres accidentales de consola).
-  - Consumo de recursos ultra bajo: apenas **12 a 18 MB de RAM** y **0.00% de CPU**.
+  - Nuevo ejecutable de consola puro independiente.
+  - Menú interactivo en terminal al abrirlo con doble clic desde el Explorador de Windows (no se cierra accidentalmente).
   - Modo en segundo plano silencioso (`--silent` / `--daemon`) mediante desprendimiento Win32 de consola (`FreeConsole()`).
 * **Hub Central de Flota (`powermonitor server` / `powermonitor-headless server`):**
   - Servidor TCP concurrente de alto rendimiento para centralizar métricas de cientos o miles de PCs en tiempo real.
@@ -27,18 +35,19 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 * **Agente de Telemetría Headless (`powermonitor client`):**
   - Lectura directa de sensores Ring-0 sin abrir ventanas ni consumir ciclos de renderizado.
   - Transmisión asíncrona por TCP con reintento automático y cálculo de promedio móvil en consola.
+  - Soporte para especificar únicamente el puerto sin ingresar IP (ej: `powermonitor client :52401` o `52401`, asumiendo localhost automáticamente).
 * **Mini GUI Utilitaria (`powermonitor settings`):**
   - Ventana ligera de 600x580 px para configuración rápida de tarifas por kWh, horas de uso por día, días por mes, factor de eficiencia PSU y modo de tabla por defecto.
   - Nueva herramienta de configuración directa por terminal: `powermonitor config`.
 * **Despliegue Corporativo Masivo (+1.000 PCs):**
   - Soporte para configuración global machine-wide en `C:\ProgramData\PowerMonitor\config.json`.
-  - Instalador WiX MSI (`PowerMonitor-Setup.msi`) con soporte de instalación silenciosa desatendida (`msiexec /i PowerMonitor-Setup.msi /qn /norestart`).
-  - Guía completa de arquitectura empresarial en [`ENTERPRISE.md`](ENTERPRISE.md).
+  - Instalación silenciosa desatendida vía MSI: `msiexec /i PowerMonitor-0.3.0-Headless-Setup.msi /qn /norestart`.
+  - Guía exhaustiva de arquitectura empresarial en [`ENTERPRISE.md`](ENTERPRISE.md).
 
 ### 🛠️ Correcciones y Mejoras (Changed & Fixed)
 * **Subsistema Nativo Console:** Conversión del ejecutable principal a subsistema de consola nativo con sincronización Win32 (`AttachConsole` / `ShowWindow`) para compatibilidad perfecta entre atajos gráficos y terminales.
 * **Métricas Mínimas y Promedios:** `EnterpriseNodeState` ahora registra continuamente picos mínimos (`MinWatts`), máximos (`MaxWatts`) y suma acumulada para promedios exactos sin desvíos.
-* **Empaquetado WiX:** Actualización del manifiesto WiX a la versión `0.3.0.0` empaquetando simultáneamente tanto la edición Desktop como la edición Headless en la misma instalación.
+* **Reducción de Peso de los Paquetes:** Separación de los árboles de publicación de Desktop y Headless, reduciendo el tamaño del MSI Headless de 82 MB a solo 9 MB.
 
 ---
 
