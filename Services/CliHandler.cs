@@ -15,11 +15,22 @@ public static class CliHandler
     private static extern bool AttachConsole(int dwProcessId);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr GetStdHandle(int nStdHandle);
+    private static extern bool AllocConsole();
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+    private static extern SafeFileHandle CreateFile(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
 
     private const int ATTACH_PARENT_PROCESS = -1;
-    private const int STD_OUTPUT_HANDLE = -11;
-    private const int STD_ERROR_HANDLE = -12;
+    private const uint GENERIC_WRITE = 0x40000000;
+    private const uint FILE_SHARE_WRITE = 2;
+    private const uint OPEN_EXISTING = 3;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetConsoleOutputCP(uint wCodePageID);
@@ -126,11 +137,9 @@ public static class CliHandler
     {
         try
         {
-            var hStdOut = GetStdHandle(STD_OUTPUT_HANDLE);
-            if (hStdOut == IntPtr.Zero || hStdOut == new IntPtr(-1))
+            if (!AttachConsole(ATTACH_PARENT_PROCESS))
             {
-                AttachConsole(ATTACH_PARENT_PROCESS);
-                hStdOut = GetStdHandle(STD_OUTPUT_HANDLE);
+                AllocConsole();
             }
 
             try
@@ -141,21 +150,13 @@ public static class CliHandler
             }
             catch { }
 
-            if (hStdOut != IntPtr.Zero && hStdOut != new IntPtr(-1))
+            var hConOut = CreateFile("CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            if (!hConOut.IsInvalid)
             {
-                var safeOut = new SafeFileHandle(hStdOut, ownsHandle: false);
-                var fsOut = new FileStream(safeOut, FileAccess.Write);
+                var fsOut = new FileStream(hConOut, FileAccess.Write);
                 var writer = new StreamWriter(fsOut, System.Text.Encoding.UTF8) { AutoFlush = true };
                 Console.SetOut(writer);
-            }
-
-            var hStdErr = GetStdHandle(STD_ERROR_HANDLE);
-            if (hStdErr != IntPtr.Zero && hStdErr != new IntPtr(-1))
-            {
-                var safeErr = new SafeFileHandle(hStdErr, ownsHandle: false);
-                var fsErr = new FileStream(safeErr, FileAccess.Write);
-                var errWriter = new StreamWriter(fsErr, System.Text.Encoding.UTF8) { AutoFlush = true };
-                Console.SetError(errWriter);
+                Console.SetError(writer);
             }
         }
         catch { }

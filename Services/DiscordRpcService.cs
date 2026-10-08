@@ -1,4 +1,4 @@
-﻿using DiscordRPC;
+using DiscordRPC;
 using PowerMonitor.Config;
 
 namespace PowerMonitor.Services;
@@ -31,6 +31,15 @@ public sealed class DiscordRpcService : IDisposable
     private const string ASSET_SMALL = "chromatic_studios_black";
     private const string ASSET_LARGE_BY = "power_monitor_by_chromatic"; // alternativo
 
+    public string StatusText { get; private set; } = "⚪ Desactivado";
+    public event Action<string>? StatusChanged;
+
+    private float _cachedWatts = 0f;
+    private float? _cachedCpu;
+    private float? _cachedGpu;
+    private float _cachedCost = 0f;
+    private bool _hasCachedData;
+
     public DiscordRpcService(MonitorConfig config)
     {
         _config = config;
@@ -48,6 +57,14 @@ public sealed class DiscordRpcService : IDisposable
 
         if (config.DiscordRpcEnabled)
             Enable();
+        else
+            SetStatus("⚪ Desactivado en configuración");
+    }
+
+    private void SetStatus(string text)
+    {
+        StatusText = text;
+        try { StatusChanged?.Invoke(text); } catch { }
     }
 
     // ── API pública ───────────────────────────────────────────────────────────
@@ -56,13 +73,14 @@ public sealed class DiscordRpcService : IDisposable
     {
         if (_initialized || _disposed) return;
         TryInitialize();
-        _reconnectTimer.Start(); // sigue intentando aunque falle ahora
+        _reconnectTimer.Start();
     }
 
     public void Disable()
     {
         _reconnectTimer.Stop();
         TearDown();
+        SetStatus("⚪ Desactivado en configuración");
     }
 
     /// <summary>
@@ -71,6 +89,12 @@ public sealed class DiscordRpcService : IDisposable
     /// </summary>
     public void Update(float totalWatts, float? cpuWatts, float? gpuWatts, float monthlyCost)
     {
+        _cachedWatts = totalWatts;
+        _cachedCpu = cpuWatts;
+        _cachedGpu = gpuWatts;
+        _cachedCost = monthlyCost;
+        _hasCachedData = true;
+
         if (!_config.DiscordRpcEnabled || _client is null || !_initialized) return;
 
         var now = DateTime.Now;
@@ -83,12 +107,18 @@ public sealed class DiscordRpcService : IDisposable
         _lastWatts = totalWatts;
         _lastUpdate = now;
 
+        PushPresence(totalWatts, cpuWatts, gpuWatts, monthlyCost);
+    }
+
+    private void PushPresence(float totalWatts, float? cpuWatts, float? gpuWatts, float monthlyCost)
+    {
+        if (_client == null || !_initialized) return;
+
+        string detail = FormatString(_config.DiscordDetailFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost);
+        string state = FormatString(_config.DiscordStateFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost);
+
         try
         {
-            // Interpolación de formatos configurables
-            string detail = FormatString(_config.DiscordDetailFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost);
-            string state = FormatString(_config.DiscordStateFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost);
-
             _client.SetPresence(new RichPresence
             {
                 Details = detail,
@@ -105,15 +135,28 @@ public sealed class DiscordRpcService : IDisposable
                 {
                     new DiscordRPC.Button
                     {
-                        Label = "⬇ Descargar PowerMonitor",
-                        Url   = _config.DiscordDownloadUrl
+                        Label = "Descargar PowerMonitor",
+                        Url   = string.IsNullOrWhiteSpace(_config.DiscordDownloadUrl) ? "https://github.com/SoyLevita/PowerMonitor" : _config.DiscordDownloadUrl
                     }
                 }
             });
         }
-        catch (Exception ex)
+        catch
         {
-            System.Diagnostics.Debug.WriteLine($"[Discord] Error al actualizar presencia: {ex.Message}");
+            try
+            {
+                // Fallback sin assets/botones en caso de que las claves de imagen o URL fallen en el portal de Discord
+                _client.SetPresence(new RichPresence
+                {
+                    Details = detail,
+                    State = state,
+                    Timestamps = Timestamps.Now
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Discord] Error al actualizar presencia: {ex.Message}");
+            }
         }
     }
 
@@ -130,49 +173,53 @@ public sealed class DiscordRpcService : IDisposable
         // Verificar si Discord está corriendo antes de intentar conectar
         if (!IsDiscordProcessRunning())
         {
-            System.Diagnostics.Debug.WriteLine("[Discord] No detectado, esperando...");
-            return; // El timer lo va a reintentar en 60s
+            SetStatus("⚪ Discord cerrado (esperando...)");
+            return;
         }
 
         try
         {
+            SetStatus("🟡 Conectando con Discord...");
             _client = new DiscordRpcClient(_config.DiscordAppId)
             {
-                // Logger = null // Descomentar para silenciar logs internos de la librería
                 SkipIdenticalPresence = true
             };
 
             _client.OnReady += (_, e) =>
-                    System.Diagnostics.Debug.WriteLine($"[Discord] Conectado como {e.User.Username}");
-
+            {
+                SetStatus($"🟢 Conectado ({e.User.Username})");
+                if (_hasCachedData)
+                {
+                    PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost);
+                }
+            };
 
             _client.OnClose += (_, e) =>
             {
-                System.Diagnostics.Debug.WriteLine($"[Discord] Cerrado: {e.Reason}");
-                // Discord se cerró → marcar como no inicializado para que el timer reconecte
+                SetStatus($"⚪ Desconectado ({e.Reason})");
                 _initialized = false;
             };
 
             _client.OnError += (_, e) =>
-                System.Diagnostics.Debug.WriteLine($"[Discord] Error: {e.Message}");
+            {
+                SetStatus($"⚠️ Error: {e.Message}");
+            };
 
             // OnConnectionFailed: Discord se fue mientras estábamos conectados
             _client.OnConnectionFailed += (_, _) =>
             {
-                System.Diagnostics.Debug.WriteLine("[Discord] Conexión perdida, reintentando en 60s...");
+                SetStatus("⚪ Conexión perdida, reintentando...");
                 _initialized = false;
-                TearDown(); // Liberar el cliente actual
-                // El timer de reconexión ya está corriendo, va a llamar TryInitialize de nuevo
+                TearDown();
             };
 
             _client.RegisterUriScheme();
             _client.Initialize();
             _initialized = true;
-            System.Diagnostics.Debug.WriteLine("[Discord] Cliente inicializado.");
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[Discord] No se pudo inicializar: {ex.Message}");
+            SetStatus($"❌ Error al inicializar: {ex.Message}");
             _client?.Dispose();
             _client = null;
             _initialized = false;

@@ -5,10 +5,11 @@
     <security>
       <requestedPrivileges>
         <!--
-          requireAdministrator: muestra el escudo de UAC en el ícono y solicita elevación
-          automática de administrador por defecto para acceder a los registros de hardware ring-0.
+          asInvoker permite ejecutar comandos CLI (server, client, help, obtain) desde cualquier
+          terminal sin forzar un cuadro UAC que desconecte el proceso de la consola actual.
+          La GUI eleva por software si no cuenta con privilegios en App.xaml.cs.
         -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

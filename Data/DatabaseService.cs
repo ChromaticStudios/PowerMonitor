@@ -163,8 +163,7 @@ public sealed class ReadingsRepository
     // ── Gráficos ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// HOY: Agrupa por bloques de 10 minutos para graficar una curva horaria precisa
-    /// mostrando picos y valles a lo largo de las horas del día de hoy.
+    /// HOY: Agrupa por horas completas (00:00, 01:00, ..., 23:00) para graficar una curva horaria limpia.
     /// </summary>
     public List<ChartPoint> GetTodayChart()
     {
@@ -172,14 +171,14 @@ public sealed class ReadingsRepository
         {
             return QueryChart("""
                 SELECT
-                    substr(timestamp,1,15) || '0:00' as t,
+                    substr(timestamp,1,13) || ':00:00' as t,
                     AVG(total_watts),
                     MIN(total_watts),
                     MAX(total_watts)
                 FROM power_readings
                 WHERE substr(timestamp,1,10) = date('now','localtime')
                   AND total_watts > 0
-                GROUP BY substr(timestamp,1,15)
+                GROUP BY substr(timestamp,1,13)
                 ORDER BY t;
                 """);
         }

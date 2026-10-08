@@ -641,18 +641,16 @@
                                     <TextBlock Text="{Binding ActiveGameName, StringFormat=' [{0}]'}" FontSize="11" Foreground="{DynamicResource TxtMuted}" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding FpsPerWatt, StringFormat='{}{0:F2} FPS/W'}"
-                                               FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource AccCyan}"/>
-                                    <TextBlock Text="{Binding JoulesPerFrame, StringFormat='{} • {0:F2} J/frame'}"
-                                               FontSize="15" Foreground="{DynamicResource TxtMuted}" VerticalAlignment="Bottom" Margin="8,0,0,4"/>
+                                    <TextBlock Text="{Binding FpsPerWatt, StringFormat='{}{0:F2} Frames / Watt'}"
+                                               FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource AccCyan}"/>
+                                    <TextBlock Text="{Binding FpsPerKilowatt, StringFormat='{} ({0:F0} Frames/kW)'}"
+                                               FontSize="13" Foreground="{DynamicResource TxtMuted}" VerticalAlignment="Bottom" Margin="8,0,0,4"/>
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                                 <TextBlock Text="RENDIMIENTO" Style="{StaticResource CardLabel}" HorizontalAlignment="Right"/>
                                 <TextBlock Text="{Binding CurrentFps, StringFormat='{}{0:F0} FPS'}"
-                                           FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccGreen}" HorizontalAlignment="Right"/>
-                                <TextBlock Text="{Binding FpsPerKilowatt, StringFormat='{}{0:F0} FPS / kW'}"
-                                           FontSize="11" Foreground="{DynamicResource TxtMuted}" HorizontalAlignment="Right"/>
+                                           FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccGreen}" HorizontalAlignment="Right"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -988,8 +986,13 @@
                         <StackPanel>
                             <TextBlock Text="DISCORD RICH PRESENCE"
                                        Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
-                            <CheckBox Content="Activar Discord Rich Presence"
-                                      IsChecked="{Binding DiscordRpcEnabled}" Margin="0,0,0,8"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <CheckBox Content="Activar Discord Rich Presence"
+                                          IsChecked="{Binding DiscordRpcEnabled}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding DiscordStatusText, StringFormat=' (Estado: {0})'}"
+                                           FontSize="11" Foreground="{DynamicResource TxtMuted}"
+                                           VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="180"/>

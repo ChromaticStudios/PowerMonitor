@@ -108,6 +108,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _configPath = configPath;
         _reader = new HardwareReader(config);
         _discord = new DiscordRpcService(config);
+        _discord.StatusChanged += _ => OnPropertyChanged(nameof(DiscordStatusText));
 
         if (config.SavedEmaWatts > 0)
         {
@@ -438,8 +439,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             _config.DiscordRpcEnabled = value; OnPropertyChanged(); _config.Save(_configPath);
             if (value) _discord.Enable(); else _discord.Disable();
+            OnPropertyChanged(nameof(DiscordStatusText));
         }
     }
+
+    public string DiscordStatusText => _discord.StatusText;
 
     public int DiscordUpdateIntervalSeconds
     {
@@ -844,7 +848,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 IsGamingActive = gm.IsActive;
                 ActiveGameName = gm.GameName;
                 GamingEfficiencySummary = gm.IsActive
-                    ? $"{gm.Fps:F0} FPS • {gm.FpsPerWatt:F2} FPS/W ({gm.JoulesPerFrame:F2} J/f)"
+                    ? $"{gm.Fps:F0} FPS • {gm.FpsPerWatt:F2} Frames/W"
                     : "";
             }
             else

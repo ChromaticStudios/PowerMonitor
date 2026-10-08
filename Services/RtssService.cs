@@ -139,7 +139,7 @@ public sealed class RtssService : IDisposable
             string text;
             if (CurrentGamingMetrics.IsActive && showFps)
             {
-                text = $"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>  [CPU: {cpuStr} | GPU: {gpuStr}] | <C=00FF7F>{CurrentGamingMetrics.Fps:F0} FPS<C> (<C=FFD700>{CurrentGamingMetrics.FpsPerWatt:F2} FPS/W<C>)";
+                text = $"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>  [CPU: {cpuStr} | GPU: {gpuStr}] | <C=00FF7F>{CurrentGamingMetrics.Fps:F0} FPS<C> (<C=FFD700>{CurrentGamingMetrics.FpsPerWatt:F2} Frames/W<C>)";
             }
             else
             {
