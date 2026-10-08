@@ -935,6 +935,8 @@ Opciones:
                     float avgCpu = onlineWithCpu.Count > 0 ? (float)onlineWithCpu.Average(n => n.LatestPacket.CpuWatts!.Value) : 0f;
                     var onlineWithGpu = nodes.Where(n => n.IsOnline && n.LatestPacket.GpuWatts.HasValue).ToList();
                     float avgGpu = onlineWithGpu.Count > 0 ? (float)onlineWithGpu.Average(n => n.LatestPacket.GpuWatts!.Value) : 0f;
+                    float minWattsFleet = onlineCount > 0 ? nodes.Where(n => n.IsOnline).Min(n => n.MinWatts) : 0f;
+                    float maxWattsFleet = onlineCount > 0 ? nodes.Where(n => n.IsOnline).Max(n => n.MaxWatts) : 0f;
 
                     float hoursMonth = config.DailyUsageHours * config.MonthlyUsageDays;
                     float estKwhMonth = (totalW / 1000f) * hoursMonth;
@@ -1047,20 +1049,21 @@ Opciones:
                         }
                         else if (viewMode.Equals("Detailed", StringComparison.OrdinalIgnoreCase))
                         {
-                            Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "ACTUAL", "PROM (W)", "MAX (W)", "ESTADO"));
-                            Console.WriteLine("-----------------------------------------------------------------------------------------");
+                            Console.WriteLine(string.Format("{0,-14} {1,-9} {2,8} {3,8} {4,9} {5,9} {6,9} {7,9}  {8,-7}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "ACTUAL", "MIN (W)", "PROM (W)", "MAX (W)", "ESTADO"));
+                            Console.WriteLine("--------------------------------------------------------------------------------------------------");
                             foreach (var n in displayedNodes)
                             {
                                 var p = n.LatestPacket;
                                 string cpu = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1} W" : "N/D";
                                 string gpu = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1} W" : "N/D";
                                 string status = n.IsOnline ? "ONLINE" : "OFFLINE";
-                                Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
-                                    Truncate(n.Id, 15),
-                                    Truncate(p.Department, 10),
+                                Console.WriteLine(string.Format("{0,-14} {1,-9} {2,8} {3,8} {4,9} {5,9} {6,9} {7,9}  {8,-7}",
+                                    Truncate(n.Id, 14),
+                                    Truncate(p.Department, 9),
                                     cpu,
                                     gpu,
                                     $"{p.TotalWatts:F1} W",
+                                    $"{n.MinWatts:F1} W",
                                     $"{n.AverageWatts:F1} W",
                                     $"{n.MaxWatts:F1} W",
                                     status));
@@ -1071,17 +1074,18 @@ Opciones:
                             }
                             if (config.CliShowAverages && onlineCount > 0)
                             {
-                                Console.WriteLine("-----------------------------------------------------------------------------------------");
-                                Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
-                                    "PROMEDIO POR PC",
+                                Console.WriteLine("--------------------------------------------------------------------------------------------------");
+                                Console.WriteLine(string.Format("{0,-14} {1,-9} {2,8} {3,8} {4,9} {5,9} {6,9} {7,9}  {8,-7}",
+                                    Truncate("PROMEDIO POR PC", 14),
                                     $"{onlineCount} PCs",
                                     avgCpu > 0 ? $"{avgCpu:F1} W" : "-",
                                     avgGpu > 0 ? $"{avgGpu:F1} W" : "-",
                                     $"{avgWattsPerNode:F1} W",
+                                    $"{minWattsFleet:F1} W",
                                     $"{avgWattsPerNode:F1} W",
-                                    "-",
+                                    $"{maxWattsFleet:F1} W",
                                     "ACTIVO"));
-                                Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
+                                Console.WriteLine(string.Format("{0,-14} {1,-9} {2,8} {3,8} {4,9} {5,9} {6,9} {7,9}  {8,-7}",
                                     "TOTAL FLOTA",
                                     "TODOS",
                                     "-",
@@ -1089,9 +1093,10 @@ Opciones:
                                     $"{totalW:F1} W",
                                     "-",
                                     "-",
+                                    "-",
                                     $"{totalKw:F2} kW"));
                             }
-                            Console.WriteLine("================================================================-------------------------");
+                            Console.WriteLine("==================================================================================================");
                         }
                         else // Full
                         {

@@ -36,6 +36,12 @@
                   Target="[INSTALLFOLDER]PowerMonitor.exe"
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="PowerMonitorIcon" />
+        <Shortcut Id="ApplicationHeadlessStartMenuShortcut"
+                  Name="PowerMonitor Headless"
+                  Description="Consola y hub de telemetría de flota de PowerMonitor"
+                  Target="[INSTALLFOLDER]PowerMonitor.Headless.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="PowerMonitorIcon" />
         <RegistryValue Root="HKLM"
                        Key="Software\Chromatic Studios\PowerMonitor"
                        Name="Installed"

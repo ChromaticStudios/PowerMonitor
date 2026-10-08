@@ -6,6 +6,42 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
+## [0.3.0] - 2026-10-08 — *Edición Enterprise & Headless*
+
+### ⚡ Novedades Principales (Added)
+* **PowerMonitor Headless Edition (`PowerMonitor.Headless.exe`):**
+  - Nuevo ejecutable de consola puro con **cero dependencias de interfaz gráfica** (sin WPF, DirectX ni SkiaSharp).
+  - Menú interactivo en terminal al abrirlo con doble clic desde Windows (sin cierres accidentales de consola).
+  - Consumo de recursos ultra bajo: apenas **12 a 18 MB de RAM** y **0.00% de CPU**.
+  - Modo en segundo plano silencioso (`--silent` / `--daemon`) mediante desprendimiento Win32 de consola (`FreeConsole()`).
+* **Hub Central de Flota (`powermonitor server` / `powermonitor-headless server`):**
+  - Servidor TCP concurrente de alto rendimiento para centralizar métricas de cientos o miles de PCs en tiempo real.
+  - **4 Modos de visualización en consola:**
+    - `Full`: Detalle completo de CPU, GPU, consumo actual, promedio por nodo y resumen global.
+    - `Compact`: Vista angosta de menos de 60 columnas (`NODO`, `ACTUAL`, `PROM`, `ESTADO`).
+    - `Detailed`: Auditoría profunda por nodo con **`ACTUAL`**, **`MIN (W)`**, **`PROM (W)`** y **`MAX (W)`**.
+    - `Minimal`: Resumen ejecutivo consolidado en kW por departamento.
+  - Métricas de **`Promedio por PC`** incorporadas en todos los modos y en los encabezados de flota.
+  - Paginación y control de terminal para flotas masivas con `--top <N>` y filtrado con `--dept <Nombre>`.
+  - Detección automática de IPs de red local, subredes e interfaces virtuales de VPN (Tailscale, Radmin VPN).
+* **Agente de Telemetría Headless (`powermonitor client`):**
+  - Lectura directa de sensores Ring-0 sin abrir ventanas ni consumir ciclos de renderizado.
+  - Transmisión asíncrona por TCP con reintento automático y cálculo de promedio móvil en consola.
+* **Mini GUI Utilitaria (`powermonitor settings`):**
+  - Ventana ligera de 600x580 px para configuración rápida de tarifas por kWh, horas de uso por día, días por mes, factor de eficiencia PSU y modo de tabla por defecto.
+  - Nueva herramienta de configuración directa por terminal: `powermonitor config`.
+* **Despliegue Corporativo Masivo (+1.000 PCs):**
+  - Soporte para configuración global machine-wide en `C:\ProgramData\PowerMonitor\config.json`.
+  - Instalador WiX MSI (`PowerMonitor-Setup.msi`) con soporte de instalación silenciosa desatendida (`msiexec /i PowerMonitor-Setup.msi /qn /norestart`).
+  - Guía completa de arquitectura empresarial en [`ENTERPRISE.md`](ENTERPRISE.md).
+
+### 🛠️ Correcciones y Mejoras (Changed & Fixed)
+* **Subsistema Nativo Console:** Conversión del ejecutable principal a subsistema de consola nativo con sincronización Win32 (`AttachConsole` / `ShowWindow`) para compatibilidad perfecta entre atajos gráficos y terminales.
+* **Métricas Mínimas y Promedios:** `EnterpriseNodeState` ahora registra continuamente picos mínimos (`MinWatts`), máximos (`MaxWatts`) y suma acumulada para promedios exactos sin desvíos.
+* **Empaquetado WiX:** Actualización del manifiesto WiX a la versión `0.3.0.0` empaquetando simultáneamente tanto la edición Desktop como la edición Headless en la misma instalación.
+
+---
+
 ## [0.2.0 Beta] - 2026-10-07 — *Edición Comunitaria*
 
 ### ⚡ Novedades y Características Principales (Added)

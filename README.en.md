@@ -1,152 +1,176 @@
-# ⚡ PowerMonitor
+# ⚡ PowerMonitor (v0.3.0 Enterprise)
 
-> **Real-time hardware power & thermal monitoring for Windows.**  
+> **Real-time hardware power telemetry, thermal diagnostics, and fleet hub for Windows.**  
 > Developed by **Chromatic Studios**.
 
 **[English](README.en.md) | [Español](README.md)**
 
-[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](https://github.com/SoyLevita/PowerMonitor)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6.svg)](https://microsoft.com)
+[![Version](https://img.shields.io/badge/version-0.3.0-purple.svg)](https://github.com/SoyLevita/PowerMonitor/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Server-0078D6.svg)](https://microsoft.com)
 [![Framework](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com)
 [![License](https://img.shields.io/badge/license-Proprietary%20%2F%20EULA-orange.svg)](TERMS_AND_DISCLAIMER.md)
+[![Installer](https://img.shields.io/badge/package-WiX%20MSI%20x64-brightgreen.svg)](bin/PowerMonitor-Setup.msi)
 
 ---
 
-## 🔍 What is PowerMonitor?
+## 🧭 Two Editions for Every Requirement
 
-**PowerMonitor** is a lightweight, high-performance telemetry and diagnostic suite for Windows. It provides gamers, power users, and enterprise clients with **real-time power consumption in Watts (W)** for each PC component, projects monthly electric utility bills (with tiered tariffs and energy subsidies), tracks carbon footprint, and maintains zero gaming impact (0% FPS loss).
+PowerMonitor 0.3.0 ships in two purpose-built editions:
 
----
-
-## ✨ Key Features
-
-- **🎮 RivaTuner (RTSS) / MSI Afterburner In-Game OSD:**
-  - Streams real-time power telemetry directly into your on-screen display inside any DirectX/Vulkan game alongside FPS and temperatures.
-  - Zero overlay windows obstructing the game view.
-
-- **⚡ Floating Taskbar Widget:**
-  - Discreet, draggable indicator positioned right above or beside the Windows clock for glanceable power monitoring.
-
-- **🎨 Live UI Themes:**
-  - **Standard (Dark Slate)**, **OLED (True Black #000000)**, and **Chromatic Neon (Cyberpunk)**.
-
-- **⚡ Real-Time Hardware Telemetry (1 Hz):**
-  - **CPU:** Physical package energy readings via Intel RAPL (*Running Average Power Limit*) and AMD Ryzen MSRs.
-  - **GPU:** Dedicated graphics card telemetry through NVIDIA NVML and AMD ADL.
-  - **Storage:** Dynamic NVMe SSD and SATA disk power monitoring (idle vs. read/write activity).
-  - **Dynamic Basal Power:** Detailed component breakdown of motherboard/PCH, DRAM memory, PWM cooling fans/pumps, USB ports, and peripherals adjusted for system load and CPU temperatures.
-  - **Thermals:** Real-time temperature readouts and alerts for CPU and GPU.
-
-- **📊 Historical Charts & Trend Analytics:**
-  - **Real-Time Tab:** 1-second sample buffer (2-minute window).
-  - **Historical Tab** with optimized bucket aggregation:
-    - **Today:** 24 hourly buckets.
-    - **Week:** 7 daily summaries with averages, min, and max.
-    - **Month:** 30 days for utility billing cycles.
-    - **Year:** 12 monthly data points for annual tracking.
-  - One-click **CSV Export** for deeper data analysis.
-
-- **💰 Energy Financials & Tiered Tariffs:**
-  - Automated conversion from Watts to projected monthly kWh.
-  - **Tiered Electricity Tariffs (Subsidies / Progressive Rates):** Base price up to a consumption threshold (e.g. 350 kWh) and higher rate for excess consumption.
-  - Configurable monthly budget with overspending warnings.
-  - Instant disable by entering `$0.00`.
-
-- **🎮 Gaming Mode & Floating Mini-HUD:**
-  - **Automatic Game Detection:** Recognizes active games (CS2, Valorant, GTA V, Fortnite, etc.) and tunes telemetry accordingly.
-  - **Floating Gamer HUD:** Compact, semi-transparent overlay that sits on top of any game or full-screen workflow.
-  - **Global Hotkey:** Press `Ctrl + Shift + P` at any time to toggle the HUD.
-
-- **🛡️ Single-Instance Engine:**
-  - Prevents accidental duplicates and redundant sensor driver handles. Double-clicking the application or shortcut brings the active window to focus smoothly.
-
-- **🪶 Ultra-Lightweight & Potato-PC Friendly:**
-  - Supports **EcoQoS** (Windows 11 Efficiency Mode).
-  - Pauses UI animations and chart rendering when minimized to the System Tray (**~0.0% CPU usage**).
-  - High-efficiency **SQLite** database with WAL (*Write-Ahead Logging*).
-
-- **🌐 Ecosystem & Integraciones:**
-  - **Discord Rich Presence:** Displays your live power draw, hardware specs, and carbon score directly in your Discord profile.
-  - **High-Speed Headless CLI (`powermonitor`):** Command-line tool for PowerShell, CMD, batch files, and home automation systems (<15 ms latency).
-  - **System Tray Integration:** Real-time power readout in tooltip and context menu for quick controls.
+| Feature | 🖥️ Desktop Edition (`PowerMonitor.exe`) | ⚡ Headless Edition (`PowerMonitor.Headless.exe`) |
+|---|---|---|
+| **Target Audience** | Gamers, content creators, power users | Servers, render farms, workstations, corporate fleets |
+| **Interface** | Modern WPF dashboard, animated charts, live themes | Native console engine + interactive terminal menu |
+| **Memory Footprint** | ~60-80 MB (open) / **15-20 MB** (tray background) | **12-18 MB total RAM** |
+| **CPU Usage** | 0.1% - 0.5% (rendering) / **0.0%** (in tray) | **0.00% - 0.02%** |
+| **Visual Tools** | Taskbar widget, Mini-HUD (`Ctrl+Shift+P`), LiveCharts | Real-time live ASCII tables (`Full`, `Compact`, `Detailed`, `Minimal`) |
+| **Fleet Monitoring** | Integrated via CLI (`powermonitor server/client`) | Dedicated lightweight client agent & high-concurrency fleet hub |
+| **Background Mode** | Minimized to Windows System Tray | Daemon mode (`--silent`) or native Windows Service |
+| **Graphics Subsystem**| DirectX, SkiaSharp, LiveCharts2, WPF | **Zero GUI dependencies** (runs on Windows Server Core) |
 
 ---
 
-## ⌨️ Command Line Interface (CLI)
+## 🖥️ 1. PowerMonitor Desktop Edition (GUI)
 
-PowerMonitor includes an integrated CLI:
+- **🎨 Live Themes:**
+  - **Chromatic Neon:** Official Chromatic Studios cyberpunk palette (`#7C3AED` neon purple, `#0F0B1C` cosmic black, `#38BDF8` electric cyan).
+  - **Dark Slate:** Balanced professional slate grey.
+  - **OLED Pure:** Pitch black `#000000` for OLED displays.
+- **⚡ Taskbar Widget:**
+  - Discreet, docked indicator resting beside the Windows taskbar clock for glanceable power monitoring.
+- **🎮 Gaming HUD & In-Game OSD:**
+  - Global shortcut `Ctrl + Shift + P` to summon the translucent gaming overlay.
+  - Native integration with RivaTuner Statistics Server (RTSS) and Discord Rich Presence.
+- **📊 Analytics & Billing:**
+  - Historical tabs: Today, Week, Month, and Year with min, avg, and peak metrics.
+  - Tiered tariff calculations (e.g. subsidized 400 kWh thresholds) and one-click CSV export.
+
+---
+
+## ⚡ 2. PowerMonitor Headless Edition (CLI & Enterprise)
+
+Designed for 24/7 server stability, corporate power audits, and large fleet deployments:
+
+### A) Interactive Terminal Menu on Double-Click
+Double-clicking `PowerMonitor.Headless.exe` in Windows Explorer opens an interactive console that **stays open**:
+
+```text
+==========================================================================
+  POWERMONITOR HEADLESS (0.3.0) — NATIVE CONSOLE ENGINE
+  Chromatic Studios | Enterprise Edition (Zero UI dependencies)
+==========================================================================
+  [1] Start Central Server (Fleet Hub with live metrics)
+  [2] Start Client Agent (Stream telemetry from this PC)
+  [3] Monitor Local PC Live (Real-time Watts stream)
+  [4] Quick Hardware Snapshot (Single-shot reading)
+  [5] Configure Electricity Tariffs and Usage Hours
+  [6] Run Client in Silent Background Daemon (--silent)
+  [Q] Exit
+==========================================================================
+```
+
+### B) Central Fleet Hub (`powermonitor server`)
+Aggregates telemetry from all machines on your local network or VPN in real time. Features **4 adaptable table modes**:
+
+1. **`Full` (Default or `--full`):** Shows CPU, GPU, Current Watts, Average Watts per PC, and fleet-wide summary.
+2. **`Compact` (`--compact`):** Narrow display under 60 columns (`NODE`, `CURRENT`, `AVG`, `STATUS`).
+3. **`Detailed` (`--detailed`):** In-depth audit displaying **`CURRENT`**, **`MIN`**, **`AVG`**, and **`MAX`** for each node and fleet.
+4. **`Minimal` (`--minimal`):** High-level executive overview grouped by department in kW.
+
+```text
+==========================================================================
+  POWERMONITOR ENTERPRISE SERVER - HUB DE FLOTA [Port: 52400]
+  Connected PCs: 4/4 active | Avg per PC: 231.5 W | Fleet: 0.93 kW | Est Cost: $79,840 ARS/mo
+  (Calculation: 24h/d x 30d/m @ $120.00 ARS/kWh | Mode: Detailed)
+==========================================================================
+NODE          DEPT       CPU (W)  GPU (W)     ACTUAL    MIN (W)   AVG (W)    MAX (W)  STATUS 
+--------------------------------------------------------------------------------------------------
+PC-RENDER-01  Render      95.2 W  280.4 W    415.6 W    120.5 W    398.2 W   460.0 W  ONLINE 
+PC-RENDER-02  Render      92.0 W  275.1 W    407.1 W    118.0 W    410.5 W   452.8 W  ONLINE 
+OFFICE-01     Admin       25.1 W      N/A     54.8 W     35.0 W     52.1 W    78.0 W  ONLINE 
+OFFICE-02     Admin       22.4 W      N/A     48.5 W     32.4 W     45.0 W    70.5 W  ONLINE 
+--------------------------------------------------------------------------------------------------
+AVG PER PC    4 PCs       58.7 W  277.8 W    231.5 W     32.4 W    231.5 W   460.0 W  ACTIVE 
+FLEET TOTAL   ALL              -        -    926.0 W          -          -         -  0.93 kW
+================================================================================------------------
+[Updated: 12:45:00 | TCP Port: 52400 | Press Ctrl+C to exit]
+```
+
+### C) Telemetry Agent (`powermonitor client`)
+Runs in the background and sends telemetry via async TCP with automatic reconnection:
+```cmd
+powermonitor client 192.168.101.6 --dept "Render" --tag "PC-01" --interval 2
+```
+
+---
+
+## ⌨️ Command Line Reference (CLI)
 
 ```cmd
-:: Show CLI help and commands:
-powermonitor
+:: --- QUICK QUERIES ---
+powermonitor obtain W                 :: Total system power in Watts
+powermonitor obtain W --cpu           :: CPU package power
+powermonitor obtain W --gpu           :: Dedicated GPU power
+powermonitor live                     :: Stream live hardware telemetry in terminal
 
-:: Get total system power consumption in Watts:
-powermonitor obtain W
+:: --- CONFIGURATION & TARIFFS ---
+powermonitor settings                 :: Open fast, lightweight settings GUI (600x580 px)
+powermonitor config                   :: View configuration in console
+powermonitor config --price 120       :: Set price per kWh
+powermonitor config --hours 8         :: Set daily usage hours (8h office vs 24h server)
 
-:: Get CPU power consumption only:
-powermonitor obtain W --cpu
+:: --- ENTERPRISE: CENTRAL SERVER (HUB) ---
+powermonitor server                   :: Launch hub on port 52400 (Full mode)
+powermonitor server --compact         :: Compact table mode
+powermonitor server --detailed        :: Detailed mode with Min, Avg, and Max
+powermonitor server --minimal         :: Minimal summary by department
+powermonitor server --top 25          :: Limit display to TOP 25 consumers (for 1000+ PCs)
+powermonitor server --dept "Render"   :: Filter view by department
 
-:: Get GPU power consumption only:
-powermonitor obtain W --gpu
-
-:: Get basal consumption (RAM, motherboard, fans, USB):
-powermonitor obtain W --basal
-
-:: Live streaming telemetry (headless mode, updates every second):
-powermonitor listen 1
-powermonitor obtain realtime
-
-:: Display full ASCII hardware status card:
-powermonitor status
+:: --- ENTERPRISE: CLIENT AGENT ---
+powermonitor client                   :: Connect to local server (127.0.0.1)
+powermonitor client 192.168.101.6     :: Connect to LAN server
+powermonitor client 26.157.45.163     :: Connect over Radmin VPN or Tailscale
+powermonitor client 10.0.0.50 --silent :: Run as an invisible background daemon
 ```
 
-Sample output of `powermonitor status`:
-```text
-+-----------------------------------------------------------+
-|              POWERMONITOR - ESTADO HARDWARE               |
-+-----------------------------------------------------------+
-|  Consumo Total :   52,98 W                                |
-+-----------------------------------------------------------+
-|  CPU           :   18,08 W   (40,0 C )   [12th Gen Intel ...] |
-|  GPU           :    4,00 W   (44,0 C )   [Radeon RX 570 S...] |
-|  Discos        :    3,00 W                                |
-|  Basal         :   27,61 W                                |
-|    * RAM       :    3,80 W                                |
-|    * Mother/PCH:    6,00 W                                |
-|    * Fans/AIO  :    0,81 W                                |
-|    * USB       :   15,00 W                                |
-|    * I/O Red   :    2,00 W                                |
-+-----------------------------------------------------------+
-```
+> 📖 **Complete Enterprise Guide:** See [`ENTERPRISE.md`](ENTERPRISE.md) for network separation troubleshooting (2.4 GHz vs 5 GHz Wi-Fi) and GPO/Intune mass deployment.
 
 ---
 
-## 🚀 Installation & Requirements
+## 🏢 Mass Deployment for 1,000+ PCs
 
-### System Requirements
-- **OS:** Windows 10 (version 1809+) / Windows 11 (64-bit).
-- **Runtime:** [.NET 10.0 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64).
-- **Privileges:** Run as **Administrator** to enable ring-0 hardware sensor access and CPU MSR registers.
+1. **Silent MSI Deployment (GPO / Intune / SCCM):**
+   ```cmd
+   msiexec /i PowerMonitor-Setup.msi /qn /norestart
+   ```
+2. **Machine-Wide Configuration:**
+   Place a central `config.json` at `C:\ProgramData\PowerMonitor\config.json`.
+3. **System Service / Scheduled Task:**
+   ```powershell
+   schtasks /create /tn "PowerMonitorAgent" /tr "PowerMonitor.Headless.exe client 10.0.0.50:52400" /sc onstart /ru SYSTEM
+   ```
+
+---
+
+## 🚀 Installation & Build
+
+### Official Installer
+Download the official **`PowerMonitor-Setup.msi`** installer from [Releases](https://github.com/SoyLevita/PowerMonitor/releases).
 
 ### Building from Source
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/SoyLevita/PowerMonitor.git
-   cd PowerMonitor
-   ```
-2. Build with .NET SDK:
-   ```powershell
-   dotnet build -c Release
-   ```
-3. Run `PowerMonitor.exe` as Administrator.
+```powershell
+git clone https://github.com/SoyLevita/PowerMonitor.git
+cd PowerMonitor
+dotnet build -c Release
+```
 
 ---
 
-## ⚖️ Legal Disclaimer & Sensor Precision
+## 👥 Credits
 
-Readings provided by PowerMonitor combine direct silicon hardware telemetry (RAPL, NVML) with calibrated mathematical models for peripheral circuits (VRM, motherboard chipset, fan curves).  
-For full terms of service and warranties, please see [`TERMS_AND_DISCLAIMER.md`](TERMS_AND_DISCLAIMER.md).
-
----
+- **Developer:** Gael Graff, CEO - **Chromatic Studios**
+- **Organization:** [Chromatic Studios](https://github.com/SoyLevita/PowerMonitor)
+- **Tech Stack:** C# 13, .NET 10, LibreHardwareMonitor, SQLite, LiveCharts2, SkiaSharp.
 
 © 2026 **Chromatic Studios**. All rights reserved.

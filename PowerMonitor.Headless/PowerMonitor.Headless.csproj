@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+
+		<!-- Sin dependencias gráficas (WPF / WinForms deshabilitados) -->
+		<UseWPF>false</UseWPF>
+		<UseWindowsForms>false</UseWindowsForms>
+
+		<!-- Calidad de código -->
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+
+		<!-- Metadata -->
+		<ApplicationIcon>..\Power-Monitor.ico</ApplicationIcon>
+		<AssemblyName>PowerMonitor.Headless</AssemblyName>
+		<RootNamespace>PowerMonitor.Headless</RootNamespace>
+		<Version>0.3.0.0</Version>
+		<AssemblyVersion>0.3.0.0</AssemblyVersion>
+		<FileVersion>0.3.0.0</FileVersion>
+		<InformationalVersion>0.3.0 Release (Enterprise Headless)</InformationalVersion>
+		<Authors>Chromatic Studios</Authors>
+		<Company>Chromatic Studios</Company>
+		<Product>PowerMonitor Headless</Product>
+		<Copyright>Copyright © 2026 Chromatic Studios</Copyright>
+
+		<!-- 🔥 RENDIMIENTO Y OPTIMIZACIONES EXPERIMENTALES .NET 10 -->
+		<Optimize>true</Optimize>
+		<TieredCompilation>true</TieredCompilation>
+		<TieredPGO>true</TieredPGO>
+		<EnableDynamicPgo>true</EnableDynamicPgo>
+		<ReadyToRun>true</ReadyToRun>
+		<PublishReadyToRun>true</PublishReadyToRun>
+		<IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+
+		<!-- 🧠 GC ultraligero de consola -->
+		<ServerGarbageCollection>false</ServerGarbageCollection>
+		<ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+
+		<!-- 📦 CPU y Binarios -->
+		<PlatformTarget>x64</PlatformTarget>
+		<Prefer32Bit>false</Prefer32Bit>
+		<DebugType>none</DebugType>
+		<DebugSymbols>false</DebugSymbols>
+		<Deterministic>true</Deterministic>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+	</ItemGroup>
+
+	<!-- Archivos compartidos del motor de monitoreo y telemetría de PowerMonitor -->
+	<ItemGroup>
+		<Compile Include="..\Config\MonitorConfig.cs" Link="Shared\Config\MonitorConfig.cs" />
+		<Compile Include="..\Config\AppPaths.cs" Link="Shared\Config\AppPaths.cs" />
+		<Compile Include="..\Hardware\HardwareReader.cs" Link="Shared\Hardware\HardwareReader.cs" />
+		<Compile Include="..\Services\Enterprise\EnterpriseClient.cs" Link="Shared\Enterprise\EnterpriseClient.cs" />
+		<Compile Include="..\Services\Enterprise\EnterpriseServer.cs" Link="Shared\Enterprise\EnterpriseServer.cs" />
+		<Compile Include="..\Services\Enterprise\EnterpriseNodeState.cs" Link="Shared\Enterprise\EnterpriseNodeState.cs" />
+		<Compile Include="..\Services\Enterprise\EnterpriseTelemetryPacket.cs" Link="Shared\Enterprise\EnterpriseTelemetryPacket.cs" />
+	</ItemGroup>
+</Project>
