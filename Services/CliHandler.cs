@@ -566,7 +566,9 @@ Modificadores:
         float? cpuTempC = payload?.CpuTempC;
         float? gpuTempC = payload?.GpuTempC;
 
-        bool ok = rtss.UpdateOsd(totalWatts, cpuWatts, gpuWatts, cpuTempC, gpuTempC, true);
+        float? basalWatts = payload?.BasalWatts;
+
+        bool ok = rtss.UpdateOsd(totalWatts, cpuWatts, gpuWatts, cpuTempC, gpuTempC, basalWatts, config);
         if (ok)
         {
             Console.ForegroundColor = ConsoleColor.Green;
@@ -579,6 +581,13 @@ Modificadores:
             {
                 Console.WriteLine($"  * Juego Activo  : {rtss.CurrentGamingMetrics.GameName} ({rtss.CurrentGamingMetrics.Fps:F0} FPS)");
                 Console.WriteLine($"  * Eficiencia    : {rtss.CurrentGamingMetrics.FpsPerWatt:F2} Frames/Watt");
+            }
+
+            string osdText = RtssService.BuildOsdText(totalWatts, cpuWatts, gpuWatts, cpuTempC, gpuTempC, basalWatts, rtss.CurrentGamingMetrics, config);
+            Console.WriteLine("\n  [Texto OSD Proyectado]:");
+            foreach (var line in RtssService.StripRtssTags(osdText).Split('\n'))
+            {
+                Console.WriteLine($"    {line}");
             }
             Console.WriteLine();
             Console.ForegroundColor = ConsoleColor.DarkGray;

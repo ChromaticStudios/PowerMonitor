@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
+using PowerMonitor.Config;
 
 namespace PowerMonitor.Services;
 
@@ -59,9 +62,208 @@ public sealed class RtssService : IDisposable
         return hMap;
     }
 
+    public static string StripRtssTags(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        return Regex.Replace(text, @"<[^>]+>", "");
+    }
+
+    public static string FormatCustomString(
+        string template,
+        float totalWatts,
+        float? cpuWatts,
+        float? gpuWatts,
+        float? cpuTempC,
+        float? gpuTempC,
+        float? basalWatts,
+        GamingMetrics metrics)
+    {
+        if (string.IsNullOrWhiteSpace(template)) return "";
+
+        string t = template.Replace(@"\n", "\n");
+
+        float cpuW = cpuWatts ?? 0f;
+        float gpuW = gpuWatts ?? 0f;
+        float cpuT = cpuTempC ?? 0f;
+        float gpuT = gpuTempC ?? 0f;
+        float basalW = basalWatts ?? 0f;
+
+        return t
+            .Replace("{watts:F1}", totalWatts.ToString("F1"))
+            .Replace("{watts}", totalWatts.ToString("F1"))
+            .Replace("{cpu:F1}", cpuW.ToString("F1"))
+            .Replace("{cpu}", cpuW.ToString("F1"))
+            .Replace("{cpu_w}", cpuW.ToString("F1"))
+            .Replace("{cputemp:F0}", cpuT.ToString("F0"))
+            .Replace("{cputemp}", cpuT.ToString("F0"))
+            .Replace("{cpu_temp}", cpuT.ToString("F0"))
+            .Replace("{gpu:F1}", gpuW.ToString("F1"))
+            .Replace("{gpu}", gpuW.ToString("F1"))
+            .Replace("{gpu_w}", gpuW.ToString("F1"))
+            .Replace("{gputemp:F0}", gpuT.ToString("F0"))
+            .Replace("{gputemp}", gpuT.ToString("F0"))
+            .Replace("{gpu_temp}", gpuT.ToString("F0"))
+            .Replace("{basal:F1}", basalW.ToString("F1"))
+            .Replace("{basal}", basalW.ToString("F1"))
+            .Replace("{basal_w}", basalW.ToString("F1"))
+            .Replace("{fps:F0}", metrics.Fps.ToString("F0"))
+            .Replace("{fps}", metrics.Fps.ToString("F0"))
+            .Replace("{efficiency:F2}", metrics.FpsPerWatt.ToString("F2"))
+            .Replace("{efficiency}", metrics.FpsPerWatt.ToString("F2"))
+            .Replace("{fps_w}", metrics.FpsPerWatt.ToString("F2"))
+            .Replace("{fps_watt}", metrics.FpsPerWatt.ToString("F2"))
+            .Replace("{joules:F3}", metrics.JoulesPerFrame.ToString("F3"))
+            .Replace("{joules}", metrics.JoulesPerFrame.ToString("F3"))
+            .Replace("{game}", metrics.GameName ?? "");
+    }
+
+    public static string BuildOsdText(
+        float totalWatts,
+        float? cpuWatts,
+        float? gpuWatts,
+        float? cpuTempC,
+        float? gpuTempC,
+        float? basalWatts,
+        GamingMetrics metrics,
+        MonitorConfig? config = null)
+    {
+        config ??= new MonitorConfig();
+
+        if (config.RtssCustomFormatEnabled && !string.IsNullOrWhiteSpace(config.RtssCustomFormat))
+        {
+            return FormatCustomString(config.RtssCustomFormat, totalWatts, cpuWatts, gpuWatts, cpuTempC, gpuTempC, basalWatts, metrics);
+        }
+
+        if (config.RtssVerticalLayout)
+        {
+            var lines = new List<string>();
+
+            // 1. Total Watts
+            if (config.RtssShowTotalWatts)
+            {
+                lines.Add($"<C=00E5FF>PWR :<C> <C=FFFF00>{totalWatts:F1} W<C>");
+            }
+
+            // 2. GPU
+            if (config.RtssShowGpu)
+            {
+                string gpuW = gpuWatts.HasValue ? $"{gpuWatts.Value:F1} W" : "N/D";
+                if (config.RtssShowTemperatures && gpuTempC.HasValue && gpuTempC.Value > 0)
+                {
+                    lines.Add($"<C=00E5FF>GPU :<C> <C=FF8000>{gpuTempC.Value:F0}°C<C>  <C=FFFF00>{gpuW}<C>");
+                }
+                else
+                {
+                    lines.Add($"<C=00E5FF>GPU :<C> <C=FFFF00>{gpuW}<C>");
+                }
+            }
+
+            // 3. CPU
+            if (config.RtssShowCpu)
+            {
+                string cpuW = cpuWatts.HasValue ? $"{cpuWatts.Value:F1} W" : "N/D";
+                if (config.RtssShowTemperatures && cpuTempC.HasValue && cpuTempC.Value > 0)
+                {
+                    lines.Add($"<C=00E5FF>CPU :<C> <C=FF8000>{cpuTempC.Value:F0}°C<C>  <C=FFFF00>{cpuW}<C>");
+                }
+                else
+                {
+                    lines.Add($"<C=00E5FF>CPU :<C> <C=FFFF00>{cpuW}<C>");
+                }
+            }
+
+            // 4. Basal
+            if (config.RtssShowBasal && basalWatts.HasValue && basalWatts.Value > 0)
+            {
+                lines.Add($"<C=00E5FF>BAS :<C> <C=FFFF00>{basalWatts.Value:F1} W<C>");
+            }
+
+            // 5. FPS & Eficiencia
+            if (config.ShowFpsInOsd && metrics.IsActive)
+            {
+                lines.Add($"<C=00E5FF>FPS :<C> <C=00FF7F>{metrics.Fps:F0} FPS<C>  <C=808080>(<C><C=FFD700>{metrics.FpsPerWatt:F2} F/W<C><C=808080>)<C>");
+            }
+
+            if (lines.Count == 0)
+            {
+                lines.Add($"<C=00E5FF>PWR :<C> <C=FFFF00>{totalWatts:F1} W<C>");
+            }
+
+            return string.Join("\n", lines);
+        }
+        else
+        {
+            // Horizontal layout
+            var parts = new List<string>();
+
+            if (config.RtssShowTotalWatts)
+            {
+                parts.Add($"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>");
+            }
+
+            if (config.RtssShowGpu)
+            {
+                string gpuW = gpuWatts.HasValue ? $"{gpuWatts.Value:F1}W" : "N/D";
+                if (config.RtssShowTemperatures && gpuTempC.HasValue && gpuTempC.Value > 0)
+                    parts.Add($"GPU: <C=FF8000>{gpuTempC.Value:F0}°C<C> <C=FFFF00>{gpuW}<C>");
+                else
+                    parts.Add($"GPU: <C=FFFF00>{gpuW}<C>");
+            }
+
+            if (config.RtssShowCpu)
+            {
+                string cpuW = cpuWatts.HasValue ? $"{cpuWatts.Value:F1}W" : "N/D";
+                if (config.RtssShowTemperatures && cpuTempC.HasValue && cpuTempC.Value > 0)
+                    parts.Add($"CPU: <C=FF8000>{cpuTempC.Value:F0}°C<C> <C=FFFF00>{cpuW}<C>");
+                else
+                    parts.Add($"CPU: <C=FFFF00>{cpuW}<C>");
+            }
+
+            if (config.RtssShowBasal && basalWatts.HasValue && basalWatts.Value > 0)
+            {
+                parts.Add($"BAS: <C=FFFF00>{basalWatts.Value:F1}W<C>");
+            }
+
+            if (config.ShowFpsInOsd && metrics.IsActive)
+            {
+                parts.Add($"<C=00FF7F>{metrics.Fps:F0} FPS<C> (<C=FFD700>{metrics.FpsPerWatt:F2} F/W<C>)");
+            }
+
+            if (parts.Count == 0)
+            {
+                parts.Add($"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>");
+            }
+
+            return string.Join(" | ", parts);
+        }
+    }
+
     public bool UpdateOsd(float totalWatts, float? cpuWatts, float? gpuWatts, float? cpuTempC, float? gpuTempC, bool showFps = true)
     {
+        var cfg = new MonitorConfig
+        {
+            RtssOsdEnabled = true,
+            ShowFpsInOsd = showFps,
+            RtssVerticalLayout = true,
+            RtssShowTotalWatts = true,
+            RtssShowGpu = true,
+            RtssShowCpu = true,
+            RtssShowTemperatures = true
+        };
+        return UpdateOsd(totalWatts, cpuWatts, gpuWatts, cpuTempC, gpuTempC, null, cfg);
+    }
+
+    public bool UpdateOsd(
+        float totalWatts,
+        float? cpuWatts,
+        float? gpuWatts,
+        float? cpuTempC,
+        float? gpuTempC,
+        float? basalWatts = null,
+        MonitorConfig? config = null)
+    {
         if (_disposed) return false;
+        config ??= new MonitorConfig();
 
         IntPtr hMap = OpenRtssMap();
         if (hMap == IntPtr.Zero)
@@ -151,18 +353,18 @@ public sealed class RtssService : IDisposable
                 CurrentGamingMetrics = default;
             }
 
-            // 2. Formatear texto con formato de color nativo de RTSS (<C=RRGGBB>)
-            string cpuStr = cpuWatts.HasValue ? $"{cpuWatts.Value:F1}W" : "N/D";
-            string gpuStr = gpuWatts.HasValue ? $"{gpuWatts.Value:F1}W" : "N/D";
-            
-            string text;
-            if (CurrentGamingMetrics.IsActive && showFps)
+            // 2. Formatear texto según configuración
+            string text = BuildOsdText(totalWatts, cpuWatts, gpuWatts, cpuTempC, gpuTempC, basalWatts, CurrentGamingMetrics, config);
+
+            // Para szOSD regular (256 bytes): si se excede la longitud, usar texto plano sin tags
+            string textForLegacy = text;
+            if (Encoding.Default.GetByteCount(textForLegacy) >= 255)
             {
-                text = $"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>  [CPU: {cpuStr} | GPU: {gpuStr}] | <C=00FF7F>{CurrentGamingMetrics.Fps:F0} FPS<C> (<C=FFD700>{CurrentGamingMetrics.FpsPerWatt:F2} Frames/W<C>)";
-            }
-            else
-            {
-                text = $"<C=00E5FF>PWR:<C> <C=FFFF00>{totalWatts:F1} W<C>  [CPU: {cpuStr} | GPU: {gpuStr}]";
+                textForLegacy = StripRtssTags(text);
+                if (Encoding.Default.GetByteCount(textForLegacy) >= 255)
+                {
+                    textForLegacy = textForLegacy.Substring(0, Math.Min(textForLegacy.Length, 250));
+                }
             }
 
             // 3. Escribir en memoria compartida siguiendo la especificación del SDK de RTSS:
@@ -193,8 +395,8 @@ public sealed class RtssService : IDisposable
 
                     if (owner == APP_ID)
                     {
-                        // Escribir en szOSD regular (máximo 255 caracteres)
-                        WriteAnsiString(szOSDPtr, 256, text);
+                        // Escribir en szOSD regular
+                        WriteAnsiString(szOSDPtr, 256, textForLegacy);
 
                         if (ver >= 0x00020007)
                         {

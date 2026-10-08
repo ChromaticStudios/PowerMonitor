@@ -59,7 +59,7 @@
 
     <!-- Archivos de la aplicación Headless pura -->
     <ComponentGroup Id="HeadlessProductFiles" Directory="INSTALLFOLDER">
-      <Files Include="..\bin\Publish-Headless\**" />
+      <Files Include="..\publish\headless\**" />
     </ComponentGroup>
 
     <!-- Features -->

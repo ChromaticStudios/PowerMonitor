@@ -550,7 +550,7 @@ internal static class Program
 
         using var reader = new HardwareReader(config);
         var snap = reader.ReadCurrentWatts();
-        bool ok = rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, true);
+        bool ok = rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, snap.BasalWatts, config);
         if (ok)
         {
             Console.ForegroundColor = ConsoleColor.Green;
@@ -563,6 +563,13 @@ internal static class Program
             {
                 Console.WriteLine($"  * Juego Activo  : {rtss.CurrentGamingMetrics.GameName} ({rtss.CurrentGamingMetrics.Fps:F0} FPS)");
                 Console.WriteLine($"  * Eficiencia    : {rtss.CurrentGamingMetrics.FpsPerWatt:F2} Frames/Watt");
+            }
+
+            string osdText = RtssService.BuildOsdText(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, snap.BasalWatts, rtss.CurrentGamingMetrics, config);
+            Console.WriteLine("\n  [Texto OSD Proyectado]:");
+            foreach (var line in RtssService.StripRtssTags(osdText).Split('\n'))
+            {
+                Console.WriteLine($"    {line}");
             }
             Console.WriteLine();
             Console.ForegroundColor = ConsoleColor.DarkGray;

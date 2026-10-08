@@ -129,6 +129,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         BuildChartSeries();
         BuildCommands();
+        UpdateRtssPreview();
 
         _uiTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -582,6 +583,115 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged();
                 _config.Save(_configPath);
                 if (!value) _rtss.ClearOsd();
+                else TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    public bool RtssVerticalLayout
+    {
+        get => _config.RtssVerticalLayout;
+        set
+        {
+            if (_config.RtssVerticalLayout != value)
+            {
+                _config.RtssVerticalLayout = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(RtssHorizontalLayout));
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    public bool RtssHorizontalLayout
+    {
+        get => !_config.RtssVerticalLayout;
+        set
+        {
+            if (value) RtssVerticalLayout = false;
+            else RtssVerticalLayout = true;
+        }
+    }
+
+    public bool RtssShowTotalWatts
+    {
+        get => _config.RtssShowTotalWatts;
+        set
+        {
+            if (_config.RtssShowTotalWatts != value)
+            {
+                _config.RtssShowTotalWatts = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    public bool RtssShowGpu
+    {
+        get => _config.RtssShowGpu;
+        set
+        {
+            if (_config.RtssShowGpu != value)
+            {
+                _config.RtssShowGpu = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    public bool RtssShowCpu
+    {
+        get => _config.RtssShowCpu;
+        set
+        {
+            if (_config.RtssShowCpu != value)
+            {
+                _config.RtssShowCpu = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    public bool RtssShowTemperatures
+    {
+        get => _config.RtssShowTemperatures;
+        set
+        {
+            if (_config.RtssShowTemperatures != value)
+            {
+                _config.RtssShowTemperatures = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    public bool RtssShowBasal
+    {
+        get => _config.RtssShowBasal;
+        set
+        {
+            if (_config.RtssShowBasal != value)
+            {
+                _config.RtssShowBasal = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
             }
         }
     }
@@ -596,8 +706,91 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _config.ShowFpsInOsd = value;
                 OnPropertyChanged();
                 _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
             }
         }
+    }
+
+    public bool RtssCustomFormatEnabled
+    {
+        get => _config.RtssCustomFormatEnabled;
+        set
+        {
+            if (_config.RtssCustomFormatEnabled != value)
+            {
+                _config.RtssCustomFormatEnabled = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    public string RtssCustomFormat
+    {
+        get => _config.RtssCustomFormat;
+        set
+        {
+            if (_config.RtssCustomFormat != value)
+            {
+                _config.RtssCustomFormat = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                TriggerRtssUpdate();
+                UpdateRtssPreview();
+            }
+        }
+    }
+
+    private string _rtssPreviewText = "";
+    public string RtssPreviewText
+    {
+        get => _rtssPreviewText;
+        private set { _rtssPreviewText = value; OnPropertyChanged(); }
+    }
+
+    public void UpdateRtssPreview()
+    {
+        var metrics = _rtss.CurrentGamingMetrics;
+        if (!metrics.IsActive)
+        {
+            float simWatts = _totalWatts > 0 ? _totalWatts : 65.5f;
+            metrics = new GamingMetrics(true, "Juego3D.exe", 60f, 60f / Math.Max(1f, simWatts), 0.016f, 915f);
+        }
+
+        float sampleWatts = _totalWatts > 0 ? _totalWatts : 65.5f;
+        float? sampleCpu = _lastSnapshot.CpuWatts ?? 18.2f;
+        float? sampleGpu = _lastSnapshot.GpuWatts ?? 9.0f;
+        float? sampleCpuTemp = _lastSnapshot.CpuTempC ?? 45.0f;
+        float? sampleGpuTemp = _lastSnapshot.GpuTempC ?? 52.0f;
+        float? sampleBasal = _lastSnapshot.BasalWatts > 0 ? _lastSnapshot.BasalWatts : 14.5f;
+
+        string osdRaw = RtssService.BuildOsdText(
+            sampleWatts,
+            sampleCpu,
+            sampleGpu,
+            sampleCpuTemp,
+            sampleGpuTemp,
+            sampleBasal,
+            metrics,
+            _config);
+
+        RtssPreviewText = RtssService.StripRtssTags(osdRaw);
+    }
+
+    private void TriggerRtssUpdate(bool force = false)
+    {
+        if (!_config.RtssOsdEnabled && !force) return;
+        float sampleWatts = _totalWatts > 0 ? _totalWatts : 65.5f;
+        float? sampleCpu = _lastSnapshot.CpuWatts;
+        float? sampleGpu = _lastSnapshot.GpuWatts;
+        float? sampleCpuTemp = _lastSnapshot.CpuTempC;
+        float? sampleGpuTemp = _lastSnapshot.GpuTempC;
+        float? sampleBasal = _lastSnapshot.BasalWatts > 0 ? _lastSnapshot.BasalWatts : null;
+
+        _rtss.UpdateOsd(sampleWatts, sampleCpu, sampleGpu, sampleCpuTemp, sampleGpuTemp, sampleBasal, _config);
     }
 
     private float _currentFps;
@@ -705,6 +898,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand CleanupDbCommand { get; private set; } = null!;
     public RelayCommand ToggleBasalExpandedCommand { get; private set; } = null!;
     public RelayCommand CopyCurrentWattsCommand { get; private set; } = null!;
+    public RelayCommand TestRtssCommand { get; private set; } = null!;
+    public RelayCommand ClearRtssCommand { get; private set; } = null!;
 
     private bool _isGamingDetected = false;
 
@@ -770,6 +965,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             catch { }
         });
+
+        TestRtssCommand = new RelayCommand(() => TriggerRtssUpdate(force: true));
+        ClearRtssCommand = new RelayCommand(() => _rtss.ClearOsd());
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -885,7 +1083,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (_config.RtssOsdEnabled)
             {
-                _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, _config.ShowFpsInOsd);
+                _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, snap.BasalWatts, _config);
                 var gm = _rtss.CurrentGamingMetrics;
                 CurrentFps = gm.Fps;
                 FpsPerWatt = gm.FpsPerWatt;
@@ -901,6 +1099,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 IsGamingActive = false;
                 GamingEfficiencySummary = "";
+            }
+
+            if (_isWindowVisible)
+            {
+                UpdateRtssPreview();
             }
 
             float cost = (_emaWatts / 1000f * 24f * 30f) * _config.GetCurrentPrice();

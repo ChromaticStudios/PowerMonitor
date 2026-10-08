@@ -59,7 +59,7 @@
 
     <!-- Archivos de la aplicación Desktop -->
     <ComponentGroup Id="ProductFiles" Directory="INSTALLFOLDER">
-      <Files Include="..\bin\Publish-Desktop\**" />
+      <Files Include="..\publish\gui\**" />
     </ComponentGroup>
 
     <!-- Features -->

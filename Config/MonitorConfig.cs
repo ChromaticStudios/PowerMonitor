@@ -119,7 +119,15 @@ public class MonitorConfig
 
     // ── RTSS & Eficiencia Gamer (FPS x Watt) ──────────────────────────────────
     public bool RtssOsdEnabled { get; set; } = true;
+    public bool RtssVerticalLayout { get; set; } = true;
+    public bool RtssShowTotalWatts { get; set; } = true;
+    public bool RtssShowGpu { get; set; } = true;
+    public bool RtssShowCpu { get; set; } = true;
+    public bool RtssShowTemperatures { get; set; } = true;
+    public bool RtssShowBasal { get; set; } = false;
     public bool ShowFpsInOsd { get; set; } = true;
+    public bool RtssCustomFormatEnabled { get; set; } = false;
+    public string RtssCustomFormat { get; set; } = "PWR : {watts:F1} W\nGPU : {gputemp:F0}°C  {gpu:F1} W\nCPU : {cputemp:F0}°C  {cpu:F1} W\nFPS : {fps:F0} ({efficiency:F2} F/W)";
     public string RtssOsdFormat { get; set; } = "PWR: {watts:F1} W (CPU: {cpu:F1}W | GPU: {gpu:F1}W)";
 
     // ── Enterprise Fleet (0.3.0) ──────────────────────────────────────────────
