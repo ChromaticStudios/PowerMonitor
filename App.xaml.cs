@@ -69,6 +69,9 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        // Si se abre la GUI, ocultar la consola de inmediato para que no parpadee
+        CliHandler.HideConsoleWindow();
+
         // ── Single Instance: Primero verificar si una instancia sana ya está corriendo ──
         if (TryRestoreExistingInstance())
         {
