@@ -98,26 +98,15 @@ powermonitor obtain realtime
 
 :: Ver la tarjeta completa en formato ASCII:
 powermonitor status
+
+:: PowerMonitor Enterprise (0.3.0) - Hub de Flota y Agente:
+powermonitor server                  :: Inicia el Hub central de flota
+powermonitor client                  :: Inicia el agente en la misma PC (127.0.0.1)
+powermonitor client 192.168.101.6    :: Conecta a la PC servidor en red local
+powermonitor client 26.157.45.163    :: Conecta a la PC servidor por Radmin VPN / Tailscale
 ```
 
-Ejemplo de salida de `powermonitor status`:
-```text
-+-----------------------------------------------------------+
-|              POWERMONITOR - ESTADO HARDWARE               |
-+-----------------------------------------------------------+
-|  Consumo Total :   52,98 W                                |
-+-----------------------------------------------------------+
-|  CPU           :   18,08 W   (40,0 C )   [12th Gen Intel ...] |
-|  GPU           :    4,00 W   (44,0 C )   [Radeon RX 570 S...] |
-|  Discos        :    3,00 W                                |
-|  Basal         :   27,61 W                                |
-|    * RAM       :    3,80 W                                |
-|    * Mother/PCH:    6,00 W                                |
-|    * Fans/AIO  :    0,81 W                                |
-|    * USB       :   15,00 W                                |
-|    * I/O Red   :    2,00 W                                |
-+-----------------------------------------------------------+
-```
+> 📖 **Guía Completa Enterprise:** Consultá [`ENTERPRISE.md`](ENTERPRISE.md) para detalles de configuración de flota, resolución de problemas (2.4 GHz vs 5 GHz, VPN, firewall) y ejemplos paso a paso.
 
 ---
 

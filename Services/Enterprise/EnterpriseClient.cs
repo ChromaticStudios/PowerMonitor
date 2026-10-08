@@ -51,10 +51,10 @@ public sealed class EnterpriseClient : IDisposable
         int? intervalSeconds = null)
     {
         _config = config;
-        _serverHost = !string.IsNullOrWhiteSpace(serverHost) ? serverHost : config.EnterpriseServerHost;
+        _serverHost = !string.IsNullOrWhiteSpace(serverHost) ? serverHost.Trim('}', '{', '"', '\'', ' ') : config.EnterpriseServerHost;
         _serverPort = serverPort is > 0 ? serverPort.Value : config.EnterpriseServerPort;
-        _department = !string.IsNullOrWhiteSpace(department) ? department : config.EnterpriseDepartment;
-        _clientTag = !string.IsNullOrWhiteSpace(clientTag) ? clientTag : config.EnterpriseClientTag;
+        _department = !string.IsNullOrWhiteSpace(department) ? department.Trim('}', '{', '"', '\'', ' ') : config.EnterpriseDepartment;
+        _clientTag = !string.IsNullOrWhiteSpace(clientTag) ? clientTag.Trim('}', '{', '"', '\'', ' ') : config.EnterpriseClientTag;
         _intervalSeconds = intervalSeconds is >= 1 ? intervalSeconds.Value : Math.Max(1, config.EnterpriseIntervalSeconds);
     }
 
@@ -152,12 +152,23 @@ public sealed class EnterpriseClient : IDisposable
                         var stream = client.GetStream();
                         writer = new StreamWriter(stream, System.Text.Encoding.UTF8) { AutoFlush = true };
                         IsConnected = true;
-                        LogMessage?.Invoke($"[EnterpriseClient] Conexión establecida con {_serverHost}:{_serverPort}");
+                        LogMessage?.Invoke($"[EnterpriseClient] ¡Conexión establecida con éxito hacia {_serverHost}:{_serverPort}!");
                     }
                     catch (Exception ex)
                     {
                         IsConnected = false;
-                        LogMessage?.Invoke($"[EnterpriseClient] No se pudo conectar al servidor: {ex.Message}. Reintentando...");
+                        if (ex is OperationCanceledException or TaskCanceledException)
+                        {
+                            LogMessage?.Invoke($"[EnterpriseClient] Tiempo de espera agotado al conectar con '{_serverHost}:{_serverPort}'. Verifica que la IP sea correcta y que el Firewall de Windows permita el puerto {_serverPort} en el servidor. Reintentando...");
+                        }
+                        else if (ex is SocketException sockEx && sockEx.SocketErrorCode == SocketError.ConnectionRefused)
+                        {
+                            LogMessage?.Invoke($"[EnterpriseClient] Conexión rechazada en '{_serverHost}:{_serverPort}'. Verifica que 'powermonitor server' esté iniciado y escuchando en esa máquina. Reintentando...");
+                        }
+                        else
+                        {
+                            LogMessage?.Invoke($"[EnterpriseClient] No se pudo conectar a '{_serverHost}:{_serverPort}' ({ex.Message}). Reintentando...");
+                        }
                         await Task.Delay(TimeSpan.FromSeconds(Math.Max(3, _intervalSeconds)), ct);
                         continue;
                     }

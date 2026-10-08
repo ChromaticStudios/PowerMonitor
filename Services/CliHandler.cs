@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
@@ -167,7 +168,7 @@ public static class CliHandler
         Console.WriteLine(@"PowerMonitor CLI - Herramienta de telemetria de consumo electrico
 Uso: powermonitor [comando] [opciones]
 
-Comandos:
+Comandos basicos:
   powermonitor             Muestra esta ayuda
   obtain W                 Obtiene el consumo total en Watts (ej: 79,42 W)
   obtain W --cpu           Obtiene unicamente el consumo de CPU
@@ -179,12 +180,25 @@ Comandos:
   obtain --dump            Diagnostico profundo: lista todos los componentes y sensores
   status                   Muestra una tarjeta completa formateada con todos los datos
   listen [segundos]        Monitoreo en vivo continuo (headless). Ej: powermonitor listen 1
-  client                   Agente headless sin GUI para enviar telemetria de esta PC al servidor
-                           Opciones: --server <ip:puerto> --dept <nombre> --tag <nombre> --interval <seg>
-  server                   Hub central para recolectar telemetria de toda la flota en red local
-                           Opciones: --port <puerto>
   close, exit              Cierra la instancia activa de PowerMonitor en segundo plano
   --help, -h               Muestra esta ayuda
+
+Comandos Enterprise (0.3.0):
+  server [puerto]          Inicia el Hub central de flota (ej: powermonitor server)
+  client [ip:puerto]       Inicia el agente headless de esta PC hacia el servidor central
+                           (ej: powermonitor client 192.168.101.6)
+
+Ejemplos rapidos Enterprise:
+  1) Misma PC (prueba inmediata):
+     Ventana 1: powermonitor server
+     Ventana 2: powermonitor client
+
+  2) Red local (LAN / Wi-Fi):
+     PC Servidor: powermonitor server
+     Otras PCs:   powermonitor client <IP_DEL_SERVIDOR>
+
+  3) Redes separadas / VPN / Internet:
+     Usa Radmin VPN o Tailscale y conecta con: powermonitor client <IP_VPN>
 
 Modificadores:
   --raw                    Devuelve solo el valor numerico sin unidades de texto
@@ -491,48 +505,117 @@ Modificadores:
         }
     }
 
+    private static void PrintClientHelp()
+    {
+        Console.WriteLine(@"PowerMonitor Enterprise Client (0.3.0) - Agente Headless de Telemetría
+Uso:
+  powermonitor client [servidor] [opciones]
+
+Ejemplos:
+  powermonitor client                          (Conecta a servidor en esta misma PC: 127.0.0.1:52400)
+  powermonitor client 192.168.101.6            (Conecta a servidor en la red local LAN)
+  powermonitor client 26.157.45.163            (Conecta a servidor por Radmin VPN o Tailscale)
+  powermonitor client 192.168.101.6:52400 --dept ""Render"" --tag ""PC-01""
+
+Opciones:
+  [servidor]               IP o host del servidor (opcional, por defecto: 127.0.0.1:52400)
+  --server, -s <host>      Host o IP alternativo del servidor
+  --port, -p <puerto>      Puerto del servidor si no se indicó en la IP (por defecto: 52400)
+  --dept, -d <nombre>      Departamento o área (ej: 'Render', 'Oficina', 'Gaming')
+  --tag, -t <nombre>       Etiqueta de la PC (por defecto: nombre de la PC de Windows)
+  --interval, -i <seg>     Frecuencia de envío de métricas en segundos (por defecto: 2s)
+  --help, -h               Muestra esta ayuda
+");
+    }
+
+    private static void PrintServerHelp()
+    {
+        Console.WriteLine(@"PowerMonitor Enterprise Server (0.3.0) - Hub Central de Flota
+Uso:
+  powermonitor server [puerto] [opciones]
+
+Ejemplos:
+  powermonitor server                          (Inicia en el puerto por defecto: 52400)
+  powermonitor server 52401                    (Inicia en el puerto 52401 si el 52400 está ocupado)
+  powermonitor server --port 52401
+
+Opciones:
+  [puerto]                 Puerto TCP a escuchar (por defecto: 52400)
+  --port, -p <puerto>      Puerto TCP alternativo
+  --help, -h               Muestra esta ayuda
+");
+    }
+
+    private static string SanitizeArg(string val) =>
+        string.IsNullOrEmpty(val) ? "" : val.Trim('}', '{', '"', '\'', ' ', ';', ',');
+
+    private static void ParseHostAndPort(string val, ref string host, ref int port)
+    {
+        if (string.IsNullOrWhiteSpace(val)) return;
+        val = SanitizeArg(val);
+        if (val.Contains(':'))
+        {
+            var parts = val.Split(':', 2);
+            if (!string.IsNullOrWhiteSpace(parts[0])) host = parts[0].Trim();
+            if (int.TryParse(parts[1].Trim(), out int p)) port = p;
+        }
+        else
+        {
+            host = val.Trim();
+        }
+    }
+
     private static void ExecuteEnterpriseClient(string[] args, MonitorConfig config)
     {
+        if (args.Any(a => a.Equals("--help", StringComparison.OrdinalIgnoreCase) ||
+                          a.Equals("-h", StringComparison.OrdinalIgnoreCase) ||
+                          a.Equals("help", StringComparison.OrdinalIgnoreCase) ||
+                          a.Equals("/?", StringComparison.OrdinalIgnoreCase)))
+        {
+            PrintClientHelp();
+            return;
+        }
+
         try
         {
-            string? serverHost = null;
-            int? serverPort = null;
+            string serverHost = "127.0.0.1";
+            int serverPort = config.EnterpriseServerPort > 0 ? config.EnterpriseServerPort : 52400;
             string? dept = null;
             string? tag = null;
             int? interval = null;
 
-            for (int i = 1; i < args.Length; i++)
+            int i = 1;
+            // Si el primer argumento no empieza con '-' o '/', se interpreta como la dirección posicional del servidor
+            if (i < args.Length && !args[i].StartsWith('-') && !args[i].StartsWith('/'))
             {
-                var arg = args[i];
+                ParseHostAndPort(args[i], ref serverHost, ref serverPort);
+                i++;
+            }
+
+            for (; i < args.Length; i++)
+            {
+                var arg = SanitizeArg(args[i]);
                 if ((arg.Equals("--server", StringComparison.OrdinalIgnoreCase) || arg.Equals("-s", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 {
-                    var val = args[++i];
-                    if (val.Contains(':'))
-                    {
-                        var parts = val.Split(':');
-                        serverHost = parts[0];
-                        if (int.TryParse(parts[1], out int p)) serverPort = p;
-                    }
-                    else
-                    {
-                        serverHost = val;
-                    }
+                    ParseHostAndPort(args[++i], ref serverHost, ref serverPort);
                 }
                 else if ((arg.Equals("--port", StringComparison.OrdinalIgnoreCase) || arg.Equals("-p", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 {
-                    if (int.TryParse(args[++i], out int p)) serverPort = p;
+                    var val = SanitizeArg(args[++i]);
+                    if (int.TryParse(val, out int p)) serverPort = p;
                 }
                 else if ((arg.Equals("--dept", StringComparison.OrdinalIgnoreCase) || arg.Equals("-d", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 {
-                    dept = args[++i];
+                    dept = SanitizeArg(args[++i]);
                 }
                 else if ((arg.Equals("--tag", StringComparison.OrdinalIgnoreCase) || arg.Equals("-t", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 {
-                    tag = args[++i];
+                    tag = SanitizeArg(args[++i]);
                 }
                 else if ((arg.Equals("--interval", StringComparison.OrdinalIgnoreCase) || arg.Equals("-i", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 {
-                    if (int.TryParse(args[++i], out int sec)) interval = sec;
+                    var val = SanitizeArg(args[++i]);
+                    if (int.TryParse(val, out int sec)) interval = Math.Max(1, sec);
                 }
             }
 
@@ -566,6 +649,7 @@ Modificadores:
             Console.WriteLine("==========================================================================");
             Console.WriteLine("  POWERMONITOR ENTERPRISE CLIENT - MODO AGENTE HEADLESS (0.3.0)");
             Console.WriteLine($"  Nodo: {tag ?? Environment.MachineName} | Depto: {dept ?? config.EnterpriseDepartment}");
+            Console.WriteLine($"  Destino Servidor: {serverHost}:{serverPort}");
             Console.WriteLine("  Presiona Ctrl+C para detener el agente.");
             Console.WriteLine("==========================================================================");
             try { Console.Out.Flush(); } catch { }
@@ -590,18 +674,38 @@ Modificadores:
 
     private static void ExecuteEnterpriseServer(string[] args, MonitorConfig config)
     {
+        if (args.Any(a => a.Equals("--help", StringComparison.OrdinalIgnoreCase) ||
+                          a.Equals("-h", StringComparison.OrdinalIgnoreCase) ||
+                          a.Equals("help", StringComparison.OrdinalIgnoreCase) ||
+                          a.Equals("/?", StringComparison.OrdinalIgnoreCase)))
+        {
+            PrintServerHelp();
+            return;
+        }
+
+        int port = config.EnterpriseServerPort > 0 ? config.EnterpriseServerPort : 52400;
+
+        int idx = 1;
+        // Si el primer argumento no empieza con '-' o '/', se interpreta como el puerto posicional
+        if (idx < args.Length && !args[idx].StartsWith('-') && !args[idx].StartsWith('/'))
+        {
+            var val = SanitizeArg(args[idx]);
+            if (int.TryParse(val, out int p)) port = p;
+            idx++;
+        }
+
+        for (; idx < args.Length; idx++)
+        {
+            var arg = SanitizeArg(args[idx]);
+            if ((arg.Equals("--port", StringComparison.OrdinalIgnoreCase) || arg.Equals("-p", StringComparison.OrdinalIgnoreCase)) && idx + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++idx]);
+                if (int.TryParse(val, out int p)) port = p;
+            }
+        }
+
         try
         {
-            int port = config.EnterpriseServerPort;
-            for (int i = 1; i < args.Length; i++)
-            {
-                var arg = args[i];
-                if ((arg.Equals("--port", StringComparison.OrdinalIgnoreCase) || arg.Equals("-p", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
-                {
-                    if (int.TryParse(args[++i], out int p)) port = p;
-                }
-            }
-
             using var server = new EnterpriseServer(port);
 
             bool running = true;
@@ -614,13 +718,6 @@ Modificadores:
                 };
             }
             catch { }
-
-            Console.WriteLine("==========================================================================");
-            Console.WriteLine($"  POWERMONITOR ENTERPRISE SERVER - HUB DE FLOTA (0.3.0)");
-            Console.WriteLine($"  Escuchando en TCP 0.0.0.0:{port}");
-            Console.WriteLine("  Presiona Ctrl+C para detener el servidor.");
-            Console.WriteLine("==========================================================================");
-            try { Console.Out.Flush(); } catch { }
 
             server.Start();
 
@@ -641,15 +738,36 @@ Modificadores:
                     Console.WriteLine($"  POWERMONITOR ENTERPRISE SERVER - HUB DE FLOTA [Puerto: {port}]");
                     Console.WriteLine($"  PCs Conectadas: {onlineCount}/{nodes.Count} activas | Flota: {totalKw:F2} kW | Costo Est: ${estCostMonth:N0} ARS/mes");
                     Console.WriteLine("==========================================================================");
-                    Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "TOTAL (W)", "ESTADO"));
-                    Console.WriteLine("--------------------------------------------------------------------------");
 
                     if (nodes.Count == 0)
                     {
-                        Console.WriteLine("  (Esperando conexión de clientes 'powermonitor client'...)");
+                        Console.WriteLine("  ESTADO: Esperando conexion de clientes 'powermonitor client'...");
+                        Console.WriteLine();
+                        Console.WriteLine("  DIRECCIONES DETECTADAS PARA CONECTAR TUS CLIENTES:");
+                        Console.WriteLine("  ------------------------------------------------------------------");
+                        Console.WriteLine("  * En esta misma PC (prueba rapida):");
+                        Console.WriteLine("      powermonitor client");
+                        Console.WriteLine();
+                        var localIps = EnterpriseServer.GetLocalNetworkIps();
+                        if (localIps.Count > 0)
+                        {
+                            Console.WriteLine("  * En otras PCs de tu red local o VPN:");
+                            foreach (var (name, ip) in localIps)
+                            {
+                                Console.WriteLine($"      powermonitor client {ip,-15} (Interfaz: {name})");
+                            }
+                            Console.WriteLine();
+                        }
+                        Console.WriteLine("  ------------------------------------------------------------------");
+                        Console.WriteLine("  * Tip redes separadas (2.4 GHz vs 5 GHz o Internet):");
+                        Console.WriteLine("    Usa Radmin VPN o Tailscale para unirlas en la misma red virtual,");
+                        Console.WriteLine("    o desactiva 'AP Isolation' en el panel de tu router Wi-Fi.");
+                        Console.WriteLine("==========================================================================");
                     }
                     else
                     {
+                        Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "TOTAL (W)", "ESTADO"));
+                        Console.WriteLine("--------------------------------------------------------------------------");
                         foreach (var n in nodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts))
                         {
                             var p = n.LatestPacket;
@@ -664,12 +782,13 @@ Modificadores:
                                 $"{p.TotalWatts:F1} W",
                                 status));
                         }
+                        Console.WriteLine("==========================================================================");
                     }
-                    Console.WriteLine("==========================================================================");
-                    Console.WriteLine($"[Actualizado: {DateTime.Now:HH:mm:ss} | Ctrl+C para salir]");
+
+                    Console.WriteLine($"[Actualizado: {DateTime.Now:HH:mm:ss} | Puerto TCP: {port} | Ctrl+C para salir]");
                     try { Console.Out.Flush(); } catch { }
 
-                    for (int i = 0; i < 15 && running; i++)
+                    for (int s = 0; s < 15 && running; s++)
                     {
                         Thread.Sleep(100);
                     }
@@ -683,7 +802,33 @@ Modificadores:
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[EnterpriseServer] Error: {ex.Message}");
+            var sockEx = ex as SocketException ?? ex.InnerException as SocketException;
+            if ((sockEx != null && (sockEx.SocketErrorCode == SocketError.AddressAlreadyInUse || sockEx.NativeErrorCode == 10048)) ||
+                ex.Message.Contains("socket", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("dirección de socket", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine();
+                Console.WriteLine("==========================================================================");
+                Console.WriteLine($"  [EnterpriseServer] EL PUERTO {port} YA ESTÁ EN USO");
+                Console.WriteLine("==========================================================================");
+                Console.ResetColor();
+                Console.WriteLine($"  El puerto TCP {port} ya está siendo utilizado en esta máquina.");
+                Console.WriteLine();
+                Console.WriteLine("  ¿Qué significa?");
+                Console.WriteLine("    Ya tienes otra ventana de 'powermonitor server' abierta y ejecutándose.");
+                Console.WriteLine("    Dos servidores no pueden escuchar en el mismo puerto al mismo tiempo.");
+                Console.WriteLine();
+                Console.WriteLine("  ¿Cómo resolverlo?");
+                Console.WriteLine("    Opción 1: Cierra la otra ventana donde ya abriste el servidor.");
+                Console.WriteLine($"    Opción 2: O inicia este servidor en otro puerto, por ejemplo:");
+                Console.WriteLine($"              powermonitor server {port + 1}");
+                Console.WriteLine("==========================================================================");
+            }
+            else
+            {
+                Console.Error.WriteLine($"[EnterpriseServer] Error: {ex.Message}");
+            }
             try { Console.Error.Flush(); } catch { }
         }
     }

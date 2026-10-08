@@ -165,6 +165,39 @@ public sealed class EnterpriseServer : IDisposable
             .ToDictionary(g => g.Key, g => g.Sum(n => n.LatestPacket.TotalWatts));
     }
 
+    /// <summary>
+    /// Detecta y enumera todas las interfaces de red activas en la máquina (LAN Ethernet, Wi-Fi, Radmin VPN, Tailscale)
+    /// junto con sus direcciones IPv4 locales para facilitar la conexión de nodos clientes.
+    /// </summary>
+    public static List<(string AdapterName, string IpAddress)> GetLocalNetworkIps()
+    {
+        var list = new List<(string AdapterName, string IpAddress)>();
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up)
+                    continue;
+                if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                    continue;
+
+                var ipProps = ni.GetIPProperties();
+                foreach (var ua in ipProps.UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily == AddressFamily.InterNetwork)
+                    {
+                        string ip = ua.Address.ToString();
+                        if (ip.StartsWith("127.")) continue;
+                        if (ip.StartsWith("169.254.") && !ni.Name.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)) continue;
+                        list.Add((ni.Name, ip));
+                    }
+                }
+            }
+        }
+        catch { }
+        return list;
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
