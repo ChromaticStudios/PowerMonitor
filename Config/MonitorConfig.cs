@@ -40,6 +40,8 @@ public class MonitorConfig
     public float? BasalWattsOverride { get; set; } = null;
     public float CpuTdpWatts { get; set; } = 65f;
     public PsuEfficiency PsuEfficiency { get; set; } = PsuEfficiency.None;
+    /// <summary>Porcentaje exacto de eficiencia de la fuente (ej. 85%, 88.5%). Si está configurado, tiene prioridad sobre PsuEfficiency.</summary>
+    public float? CustomPsuEfficiencyPercent { get; set; } = null;
 
     // ── Costo ─────────────────────────────────────────────────────────────────
     public float PricePerKwh { get; set; } = 120f;
@@ -177,6 +179,23 @@ public class MonitorConfig
     }
 
     /// <summary>
+    /// Calcula el costo para un valor de kWh que ya incluye la pared (sin volver a aplicar GetPsuFactor()).
+    /// Esencial para flotas donde cada PC cliente reporta su propio WallWatts según su fuente individual.
+    /// </summary>
+    public float CalculateWallMonthlyCost(float wallKwhMes)
+    {
+        if (PricePerKwh <= 0) return 0f;
+        if (!UseTieredPricing || wallKwhMes <= Tier1ThresholdKwh)
+        {
+            return wallKwhMes * GetCurrentPrice();
+        }
+
+        float baseCost = Tier1ThresholdKwh * GetCurrentPrice();
+        float excessKwh = wallKwhMes - Tier1ThresholdKwh;
+        return baseCost + (excessKwh * Tier2PricePerKwh);
+    }
+
+    /// <summary>
     /// Retorna float.MaxValue si MonthlyBudget es null o ≤ 0.
     /// Esto evita que poner "0" active la alerta de presupuesto.
     /// </summary>
@@ -191,15 +210,42 @@ public class MonitorConfig
     /// la pared consume 100 / 0.82 ≈ 122 W.
     /// Usamos factores típicos a ~50% de carga.
     /// </summary>
-    public float GetPsuFactor() => PsuEfficiency switch
+    public float GetPsuFactor()
     {
-        PsuEfficiency.PlusBronze => 1f / 0.82f,
-        PsuEfficiency.PlusSilver => 1f / 0.87f,
-        PsuEfficiency.PlusGold => 1f / 0.90f,
-        PsuEfficiency.PlusPlatinum => 1f / 0.92f,
-        PsuEfficiency.PlusTitanium => 1f / 0.94f,
-        _ => 1f // None = sin corrección
-    };
+        if (CustomPsuEfficiencyPercent.HasValue && CustomPsuEfficiencyPercent.Value > 0)
+        {
+            float eff = Math.Clamp(CustomPsuEfficiencyPercent.Value, 40f, 100f) / 100f;
+            return 1f / eff;
+        }
+
+        return PsuEfficiency switch
+        {
+            PsuEfficiency.PlusBronze => 1f / 0.82f,
+            PsuEfficiency.PlusSilver => 1f / 0.87f,
+            PsuEfficiency.PlusGold => 1f / 0.90f,
+            PsuEfficiency.PlusPlatinum => 1f / 0.92f,
+            PsuEfficiency.PlusTitanium => 1f / 0.94f,
+            _ => 1f // None = sin corrección
+        };
+    }
+
+    public string GetPsuEfficiencyDisplay()
+    {
+        if (CustomPsuEfficiencyPercent.HasValue && CustomPsuEfficiencyPercent.Value > 0)
+        {
+            return $"{CustomPsuEfficiencyPercent.Value:F1}% Personalizado (x{GetPsuFactor():F2})";
+        }
+
+        return PsuEfficiency switch
+        {
+            PsuEfficiency.PlusBronze => "80 Plus Bronze (~82%)",
+            PsuEfficiency.PlusSilver => "80 Plus Silver (~87%)",
+            PsuEfficiency.PlusGold => "80 Plus Gold (~90%)",
+            PsuEfficiency.PlusPlatinum => "80 Plus Platinum (~92%)",
+            PsuEfficiency.PlusTitanium => "80 Plus Titanium (~94%)",
+            _ => "Genérica / Sin certificar (100%)"
+        };
+    }
 
     // ── Serialización ─────────────────────────────────────────────────────────
     private static readonly JsonSerializerOptions _opts = new()

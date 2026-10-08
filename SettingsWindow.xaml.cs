@@ -41,12 +41,28 @@ public partial class SettingsWindow : Window
         TxtMonthlyDays.Text = _config.MonthlyUsageDays > 0 ? _config.MonthlyUsageDays.ToString() : "30";
 
         // PSU
-        foreach (ComboBoxItem item in CmbPsu.Items)
+        if (_config.CustomPsuEfficiencyPercent.HasValue && _config.CustomPsuEfficiencyPercent.Value > 0)
         {
-            if (item.Tag is PsuEfficiency eff && eff == _config.PsuEfficiency)
+            foreach (ComboBoxItem item in CmbPsu.Items)
             {
-                CmbPsu.SelectedItem = item;
-                break;
+                if (item.Tag?.ToString() == "custom")
+                {
+                    CmbPsu.SelectedItem = item;
+                    break;
+                }
+            }
+            GridCustomPsu.Visibility = Visibility.Visible;
+            TxtCustomPsu.Text = _config.CustomPsuEfficiencyPercent.Value.ToString("F1", CultureInfo.CurrentCulture);
+        }
+        else
+        {
+            foreach (ComboBoxItem item in CmbPsu.Items)
+            {
+                if (item.Tag is PsuEfficiency eff && eff == _config.PsuEfficiency)
+                {
+                    CmbPsu.SelectedItem = item;
+                    break;
+                }
             }
         }
         if (CmbPsu.SelectedItem == null) CmbPsu.SelectedIndex = 0;
@@ -78,6 +94,13 @@ public partial class SettingsWindow : Window
         if (GridCustomHours == null) return;
         var selected = (CmbDailyHours.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         GridCustomHours.Visibility = selected == "custom" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void CmbPsu_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (GridCustomPsu == null) return;
+        var selected = (CmbPsu.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        GridCustomPsu.Visibility = selected == "custom" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ChkTiered_CheckChanged(object sender, RoutedEventArgs e)
@@ -118,9 +141,20 @@ public partial class SettingsWindow : Window
             }
 
             // PSU
-            if (CmbPsu.SelectedItem is ComboBoxItem psuItem && psuItem.Tag is PsuEfficiency eff)
+            if (CmbPsu.SelectedItem is ComboBoxItem psuItem)
             {
-                _config.PsuEfficiency = eff;
+                if (psuItem.Tag?.ToString() == "custom")
+                {
+                    if (float.TryParse(TxtCustomPsu.Text.Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out float customEff))
+                    {
+                        _config.CustomPsuEfficiencyPercent = Math.Clamp(customEff, 40f, 100f);
+                    }
+                }
+                else if (psuItem.Tag is PsuEfficiency eff)
+                {
+                    _config.PsuEfficiency = eff;
+                    _config.CustomPsuEfficiencyPercent = null;
+                }
             }
 
             // Tarifa escalonada

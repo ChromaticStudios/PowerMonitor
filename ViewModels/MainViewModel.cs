@@ -242,7 +242,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string WallWattsDisplay => _config.PsuEfficiency == PsuEfficiency.None
+    public string WallWattsDisplay => _config.GetPsuFactor() <= 1.001f
         ? $"{_totalWatts:F1} W"
         : $"{(_totalWatts * _config.GetPsuFactor()):F1} W (Pared)";
 

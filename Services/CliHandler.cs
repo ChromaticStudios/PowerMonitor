@@ -714,6 +714,25 @@ Opciones:
                     modified = true;
                 }
             }
+            else if (arg.Equals("--psu", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++i]).ToLowerInvariant();
+                if (val.Contains("bronze")) { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("silver")) { config.PsuEfficiency = PsuEfficiency.PlusSilver; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("gold")) { config.PsuEfficiency = PsuEfficiency.PlusGold; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("plat")) { config.PsuEfficiency = PsuEfficiency.PlusPlatinum; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("titan")) { config.PsuEfficiency = PsuEfficiency.PlusTitanium; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val == "none" || val.Contains("gen") || val == "ideal" || val == "0") { config.PsuEfficiency = PsuEfficiency.None; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else
+                {
+                    var clean = val.Replace("%", "").Replace(',', '.');
+                    if (float.TryParse(clean, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float pct) && pct >= 40 && pct <= 100)
+                    {
+                        config.CustomPsuEfficiencyPercent = pct;
+                        modified = true;
+                    }
+                }
+            }
         }
 
         if (modified)
@@ -736,7 +755,7 @@ Opciones:
         Console.WriteLine($"    * Precio por kWh        : ${config.PricePerKwh:F2} {currency}");
         Console.WriteLine($"    * Horas de uso por día  : {config.DailyUsageHours:F1} horas");
         Console.WriteLine($"    * Días de uso al mes    : {config.MonthlyUsageDays} días");
-        Console.WriteLine($"    * Eficiencia fuente PSU : {config.PsuEfficiency} (Factor: x{config.GetPsuFactor():F2})");
+        Console.WriteLine($"    * Eficiencia fuente PSU : {config.GetPsuEfficiencyDisplay()}");
         Console.WriteLine($"    * Subsidio escalonado   : {(config.UseTieredPricing ? $"Activo (Tope: {config.Tier1ThresholdKwh:F0} kWh)" : "Desactivado")}");
         Console.WriteLine();
         Console.WriteLine($"  Terminal CLI y Servidor Enterprise:");
@@ -951,9 +970,11 @@ Opciones:
                     float minWattsFleet = onlineCount > 0 ? nodes.Where(n => n.IsOnline).Min(n => n.MinWatts) : 0f;
                     float maxWattsFleet = onlineCount > 0 ? nodes.Where(n => n.IsOnline).Max(n => n.MaxWatts) : 0f;
 
+                    float totalWallW = server.GetTotalFleetWallWatts();
+                    float effectiveFleetWatts = totalWallW > 0 ? totalWallW : totalW;
                     float hoursMonth = config.DailyUsageHours * config.MonthlyUsageDays;
-                    float estKwhMonth = (totalW / 1000f) * hoursMonth;
-                    float estCostMonth = config.CalculateMonthlyCost(estKwhMonth);
+                    float estKwhMonth = (effectiveFleetWatts / 1000f) * hoursMonth;
+                    float estCostMonth = config.CalculateWallMonthlyCost(estKwhMonth);
                     string currency = string.IsNullOrWhiteSpace(config.CurrencySymbol) ? "ARS" : config.CurrencySymbol;
 
                     try { Console.Clear(); } catch { }

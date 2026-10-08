@@ -116,12 +116,20 @@ internal static class Program
                     string? portStr = Console.ReadLine()?.Trim();
                     int port = int.TryParse(portStr, out int p) ? p : 52400;
                     ExecuteServer(["server", port.ToString()], config);
+                    Console.WriteLine("\nPresiona cualquier tecla para volver al menú...");
+                    Console.ReadKey(true);
                     break;
 
                 case "2":
-                    Console.Write("\n  IP o host del servidor central (Enter para 127.0.0.1): ");
+                    Console.Write("\n  IP o host del servidor central [ej: 192.168.1.50 o Enter para 127.0.0.1]: ");
                     string? sHost = Console.ReadLine()?.Trim();
                     if (string.IsNullOrWhiteSpace(sHost)) sHost = "127.0.0.1";
+
+                    Console.Write("  Puerto TCP del servidor (Enter para 52400): ");
+                    string? sPort = Console.ReadLine()?.Trim();
+                    if (string.IsNullOrWhiteSpace(sPort)) sPort = "52400";
+
+                    string sTarget = sHost.Contains(':') || sHost.StartsWith(':') ? sHost : $"{sHost}:{sPort}";
 
                     Console.Write("  Departamento o sector (Enter para 'General'): ");
                     string? sDept = Console.ReadLine()?.Trim();
@@ -131,11 +139,15 @@ internal static class Program
                     string? sTag = Console.ReadLine()?.Trim();
                     if (string.IsNullOrWhiteSpace(sTag)) sTag = Environment.MachineName;
 
-                    ExecuteClient(["client", sHost, "--dept", sDept, "--tag", sTag], config);
+                    ExecuteClient(["client", sTarget, "--dept", sDept, "--tag", sTag], config);
+                    Console.WriteLine("\nPresiona cualquier tecla para volver al menú...");
+                    Console.ReadKey(true);
                     break;
 
                 case "3":
                     ExecuteLiveStream(["live"], config);
+                    Console.WriteLine("\nPresiona cualquier tecla para volver al menú...");
+                    Console.ReadKey(true);
                     break;
 
                 case "4":
@@ -149,13 +161,19 @@ internal static class Program
                     break;
 
                 case "6":
-                    Console.Write("\n  IP del servidor central para modo silencioso: ");
+                    Console.Write("\n  IP o host del servidor central [Enter para 127.0.0.1]: ");
                     string? silHost = Console.ReadLine()?.Trim();
                     if (string.IsNullOrWhiteSpace(silHost)) silHost = "127.0.0.1";
+
+                    Console.Write("  Puerto TCP del servidor (Enter para 52400): ");
+                    string? silPort = Console.ReadLine()?.Trim();
+                    if (string.IsNullOrWhiteSpace(silPort)) silPort = "52400";
+
+                    string silTarget = silHost.Contains(':') || silHost.StartsWith(':') ? silHost : $"{silHost}:{silPort}";
                     Console.WriteLine("  Ocultando consola y ejecutando en segundo plano...");
                     Thread.Sleep(800);
                     FreeConsole();
-                    ExecuteSilentDaemon(["client", silHost], config);
+                    ExecuteSilentDaemon(["client", silTarget], config);
                     return;
 
                 default:
@@ -305,9 +323,11 @@ internal static class Program
                     float minWattsFleet = onlineCount > 0 ? nodes.Where(n => n.IsOnline).Min(n => n.MinWatts) : 0f;
                     float maxWattsFleet = onlineCount > 0 ? nodes.Where(n => n.IsOnline).Max(n => n.MaxWatts) : 0f;
 
+                    float totalWallW = server.GetTotalFleetWallWatts();
+                    float effectiveFleetWatts = totalWallW > 0 ? totalWallW : totalW;
                     float hoursMonth = config.DailyUsageHours * config.MonthlyUsageDays;
-                    float estKwhMonth = (totalW / 1000f) * hoursMonth;
-                    float estCostMonth = config.CalculateMonthlyCost(estKwhMonth);
+                    float estKwhMonth = (effectiveFleetWatts / 1000f) * hoursMonth;
+                    float estCostMonth = config.CalculateWallMonthlyCost(estKwhMonth);
                     string currency = string.IsNullOrWhiteSpace(config.CurrencySymbol) ? "ARS" : config.CurrencySymbol;
 
                     try { Console.Clear(); } catch { }
@@ -452,7 +472,32 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[HeadlessServer] Error: {ex.Message}");
+            var sockEx = ex as SocketException ?? ex.InnerException as SocketException;
+            if ((sockEx != null && (sockEx.SocketErrorCode == SocketError.AddressAlreadyInUse || sockEx.NativeErrorCode == 10048)) ||
+                ex.Message.Contains("socket", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("dirección de socket", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine();
+                Console.WriteLine("==========================================================================");
+                Console.WriteLine($"  [HeadlessServer] EL PUERTO {port} YA ESTÁ EN USO");
+                Console.WriteLine("==========================================================================");
+                Console.ResetColor();
+                Console.WriteLine($"  El puerto TCP {port} ya está siendo utilizado en esta máquina.");
+                Console.WriteLine();
+                Console.WriteLine("  ¿Qué significa?");
+                Console.WriteLine("    Ya tienes otra ventana o proceso escuchando en este puerto.");
+                Console.WriteLine("    Dos servidores no pueden escuchar en el mismo puerto al mismo tiempo.");
+                Console.WriteLine();
+                Console.WriteLine("  ¿Cómo resolverlo?");
+                Console.WriteLine("    Opción 1: Cierra la otra ventana donde ya abriste el servidor.");
+                Console.WriteLine($"    Opción 2: O inicia este servidor en otro puerto (ej: {port + 1}).");
+                Console.WriteLine("==========================================================================");
+            }
+            else
+            {
+                Console.Error.WriteLine($"[HeadlessServer] Error: {ex.Message}");
+            }
         }
     }
 
@@ -541,11 +586,30 @@ internal static class Program
             else if (arg.Equals("--view", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 string v = Sanitize(args[++i]);
-                if (v.Equals("compact", StringComparison.OrdinalIgnoreCase)) config.CliServerViewMode = "Compact";
-                else if (v.Equals("detailed", StringComparison.OrdinalIgnoreCase)) config.CliServerViewMode = "Detailed";
-                else if (v.Equals("minimal", StringComparison.OrdinalIgnoreCase)) config.CliServerViewMode = "Minimal";
+                if (v.Equals("compact", StringComparison.OrdinalIgnoreCase) || v == "2") config.CliServerViewMode = "Compact";
+                else if (v.Equals("detailed", StringComparison.OrdinalIgnoreCase) || v == "3") config.CliServerViewMode = "Detailed";
+                else if (v.Equals("minimal", StringComparison.OrdinalIgnoreCase) || v == "4") config.CliServerViewMode = "Minimal";
                 else config.CliServerViewMode = "Full";
                 modified = true;
+            }
+            else if (arg.Equals("--psu", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                var val = Sanitize(args[++i]).ToLowerInvariant();
+                if (val.Contains("bronze")) { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("silver")) { config.PsuEfficiency = PsuEfficiency.PlusSilver; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("gold")) { config.PsuEfficiency = PsuEfficiency.PlusGold; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("plat")) { config.PsuEfficiency = PsuEfficiency.PlusPlatinum; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("titan")) { config.PsuEfficiency = PsuEfficiency.PlusTitanium; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val == "none" || val.Contains("gen") || val == "ideal" || val == "0") { config.PsuEfficiency = PsuEfficiency.None; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else
+                {
+                    var clean = val.Replace("%", "").Replace(',', '.');
+                    if (float.TryParse(clean, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float pct) && pct >= 40 && pct <= 100)
+                    {
+                        config.CustomPsuEfficiencyPercent = pct;
+                        modified = true;
+                    }
+                }
             }
         }
 
@@ -574,13 +638,49 @@ internal static class Program
         string? dy = Console.ReadLine()?.Trim();
         if (int.TryParse(dy, out int nDy)) config.MonthlyUsageDays = Math.Clamp(nDy, 1, 31);
 
-        Console.Write($"Modo de tabla del servidor [{config.CliServerViewMode}]. (Full, Compact, Detailed, Minimal): ");
-        string? vm = Console.ReadLine()?.Trim();
-        if (!string.IsNullOrWhiteSpace(vm)) config.CliServerViewMode = vm;
+        Console.WriteLine($"\n  Modo de tabla del servidor (actual: {config.CliServerViewMode}):");
+        Console.WriteLine("    [1] Full     (Estándar con CPU, GPU, Watts y Estado)");
+        Console.WriteLine("    [2] Compact  (Vista reducida sólo Nodo, Actual, Promedio y Estado)");
+        Console.WriteLine("    [3] Detailed (Detallada con MIN, ACTUAL, PROM, MAX por PC)");
+        Console.WriteLine("    [4] Minimal  (Resumen por departamento/área)");
+        Console.Write("  Selecciona modo [1-4] (Enter para mantener): ");
+        string? vmChoice = Console.ReadLine()?.Trim();
+        if (vmChoice == "1" || vmChoice?.Equals("full", StringComparison.OrdinalIgnoreCase) == true) config.CliServerViewMode = "Full";
+        else if (vmChoice == "2" || vmChoice?.Equals("compact", StringComparison.OrdinalIgnoreCase) == true) config.CliServerViewMode = "Compact";
+        else if (vmChoice == "3" || vmChoice?.Equals("detailed", StringComparison.OrdinalIgnoreCase) == true) config.CliServerViewMode = "Detailed";
+        else if (vmChoice == "4" || vmChoice?.Equals("minimal", StringComparison.OrdinalIgnoreCase) == true) config.CliServerViewMode = "Minimal";
+
+        Console.WriteLine($"\n  Eficiencia de la fuente de poder (PSU) de ESTA PC:");
+        Console.WriteLine($"  (Actual: {config.GetPsuEfficiencyDisplay()})");
+        Console.WriteLine("    [1] Genérica / Sin certificar (100% ideal / sin corrección)");
+        Console.WriteLine("    [2] 80 Plus Bronze (~82% ef.)");
+        Console.WriteLine("    [3] 80 Plus Silver (~87% ef.)");
+        Console.WriteLine("    [4] 80 Plus Gold (~90% ef.)");
+        Console.WriteLine("    [5] 80 Plus Platinum (~92% ef.)");
+        Console.WriteLine("    [6] 80 Plus Titanium (~94% ef.)");
+        Console.WriteLine("    [7] Ingresar Porcentaje Exacto Personalizado (ej. 85%, 88%, etc.)");
+        Console.Write("  Selecciona opción [1-7] (Enter para mantener): ");
+        string? psuChoice = Console.ReadLine()?.Trim();
+        if (psuChoice == "1") { config.PsuEfficiency = PsuEfficiency.None; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "2") { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "3") { config.PsuEfficiency = PsuEfficiency.PlusSilver; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "4") { config.PsuEfficiency = PsuEfficiency.PlusGold; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "5") { config.PsuEfficiency = PsuEfficiency.PlusPlatinum; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "6") { config.PsuEfficiency = PsuEfficiency.PlusTitanium; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "7")
+        {
+            Console.Write("  Ingresa porcentaje exacto de eficiencia [40 - 100]: ");
+            string? effStr = Console.ReadLine()?.Trim().Replace("%", "").Replace(',', '.');
+            if (float.TryParse(effStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float effVal) && effVal >= 40 && effVal <= 100)
+            {
+                config.CustomPsuEfficiencyPercent = effVal;
+            }
+        }
 
         config.Save(AppPaths.ConfigPath);
         Console.WriteLine("\n[Config] ¡Guardado exitosamente!");
-        Thread.Sleep(800);
+        Console.WriteLine("\nPresiona cualquier tecla para volver al menú...");
+        Console.ReadKey(true);
     }
 
     private static void PrintConfigSummary(MonitorConfig config)
@@ -592,7 +692,7 @@ internal static class Program
         Console.WriteLine($"  * Tarifa eléctrica  : ${config.PricePerKwh:F2} {cur}/kWh");
         Console.WriteLine($"  * Horas diarias     : {config.DailyUsageHours:F1} h/día");
         Console.WriteLine($"  * Días al mes       : {config.MonthlyUsageDays} días/mes");
-        Console.WriteLine($"  * Eficiencia PSU    : {config.PsuEfficiency} (Factor: x{config.GetPsuFactor():F2})");
+        Console.WriteLine($"  * Eficiencia PSU    : {config.GetPsuEfficiencyDisplay()}");
         Console.WriteLine($"  * Modo de tabla     : {config.CliServerViewMode}");
         Console.WriteLine("==========================================================================");
     }
