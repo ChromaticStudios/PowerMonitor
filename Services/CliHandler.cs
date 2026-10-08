@@ -24,7 +24,12 @@ public static class CliHandler
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AttachConsole(int dwProcessId);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetStdHandle(int nStdHandle);
+
     private const int ATTACH_PARENT_PROCESS = -1;
+    private const int STD_OUTPUT_HANDLE = -11;
+    private const int STD_ERROR_HANDLE = -12;
     private const int SW_HIDE = 0;
 
     public static void HideConsoleWindow()
@@ -127,6 +132,14 @@ public static class CliHandler
             return true;
         }
 
+        if (first is "rtss" or "osd")
+        {
+            ExecuteRtssCommand(args, config);
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
         if (first is "obtain" or "get" or "status" or "read" or "w" or "dump")
         {
             // Soporte para: powermonitor obtain realtime / live
@@ -160,10 +173,30 @@ public static class CliHandler
     {
         try
         {
-            AttachConsole(ATTACH_PARENT_PROCESS);
-            SetConsoleOutputCP(65001); // UTF-8
-            SetConsoleCP(65001);
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            if (AttachConsole(ATTACH_PARENT_PROCESS))
+            {
+                SetConsoleOutputCP(65001); // UTF-8
+                SetConsoleCP(65001);
+                Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+                IntPtr stdOut = GetStdHandle(STD_OUTPUT_HANDLE);
+                if (stdOut != IntPtr.Zero && stdOut != new IntPtr(-1))
+                {
+                    var safeOut = new SafeFileHandle(stdOut, false);
+                    var fsOut = new FileStream(safeOut, FileAccess.Write);
+                    var writer = new StreamWriter(fsOut, System.Text.Encoding.UTF8) { AutoFlush = true };
+                    Console.SetOut(writer);
+                }
+
+                IntPtr stdErr = GetStdHandle(STD_ERROR_HANDLE);
+                if (stdErr != IntPtr.Zero && stdErr != new IntPtr(-1))
+                {
+                    var safeErr = new SafeFileHandle(stdErr, false);
+                    var fsErr = new FileStream(safeErr, FileAccess.Write);
+                    var writerErr = new StreamWriter(fsErr, System.Text.Encoding.UTF8) { AutoFlush = true };
+                    Console.SetError(writerErr);
+                }
+            }
         }
         catch { }
     }
@@ -513,6 +546,54 @@ Modificadores:
         catch
         {
             Console.WriteLine("[PowerMonitor] No se encontró ninguna instancia activa.");
+        }
+    }
+
+    private static void ExecuteRtssCommand(string[] args, MonitorConfig config)
+    {
+        using var rtss = new RtssService();
+        if (args.Any(a => a.Equals("--clear", StringComparison.OrdinalIgnoreCase) || a.Equals("-c", StringComparison.OrdinalIgnoreCase)))
+        {
+            rtss.ClearOsd();
+            Console.WriteLine("[RTSS] OSD de PowerMonitor limpiado y removido de la pantalla.");
+            return;
+        }
+
+        var payload = TryQueryNamedPipe() ?? ReadHardwareDirect(config);
+        float totalWatts = payload?.TotalWatts ?? 50f;
+        float? cpuWatts = payload?.CpuWatts;
+        float? gpuWatts = payload?.GpuWatts;
+        float? cpuTempC = payload?.CpuTempC;
+        float? gpuTempC = payload?.GpuTempC;
+
+        bool ok = rtss.UpdateOsd(totalWatts, cpuWatts, gpuWatts, cpuTempC, gpuTempC, true);
+        if (ok)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("[RTSS] Telemetría enviada con éxito a RivaTuner Statistics Server (RTSS).");
+            Console.ResetColor();
+            Console.WriteLine($"  * Watts Totales : {totalWatts:F1} W");
+            Console.WriteLine($"  * CPU           : {(cpuWatts.HasValue ? $"{cpuWatts.Value:F1} W" : "-")}{(cpuTempC.HasValue ? $" ({cpuTempC.Value:F1} °C)" : "")}");
+            Console.WriteLine($"  * GPU           : {(gpuWatts.HasValue ? $"{gpuWatts.Value:F1} W" : "-")}{(gpuTempC.HasValue ? $" ({gpuTempC.Value:F1} °C)" : "")}");
+            if (rtss.CurrentGamingMetrics.IsActive)
+            {
+                Console.WriteLine($"  * Juego Activo  : {rtss.CurrentGamingMetrics.GameName} ({rtss.CurrentGamingMetrics.Fps:F0} FPS)");
+                Console.WriteLine($"  * Eficiencia    : {rtss.CurrentGamingMetrics.FpsPerWatt:F2} Frames/Watt");
+            }
+            Console.WriteLine();
+            Console.ForegroundColor = ConsoleColor.DarkGray;
+            Console.WriteLine("Nota: Juegos con Anti-Cheat como Roblox (Hyperion) o Valorant (Vanguard) bloquean la inyección");
+            Console.WriteLine("de RTSS para evitar trampas. Para ver el consumo en Roblox u otros juegos protegidos,");
+            Console.WriteLine("usá el Mini-HUD flotante nativo de PowerMonitor con el atajo: [Ctrl + Shift + P],");
+            Console.WriteLine("o abrí DesktopOverlayHost.exe de RTSS para renderizar el OSD en modo escritorio.");
+            Console.ResetColor();
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.WriteLine("[RTSS] No se pudo conectar con RivaTuner Statistics Server.");
+            Console.ResetColor();
+            Console.WriteLine("Asegurate de que RTSS (RivaTuner Statistics Server) esté abierto en segundo plano.");
         }
     }
 

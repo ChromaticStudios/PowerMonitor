@@ -891,11 +891,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 FpsPerWatt = gm.FpsPerWatt;
                 JoulesPerFrame = gm.JoulesPerFrame;
                 FpsPerKilowatt = gm.FpsPerKilowatt;
-                IsGamingActive = gm.IsActive;
-                ActiveGameName = gm.GameName;
+                IsGamingActive = gm.IsActive || !string.IsNullOrEmpty(_procWatcher.DetectedGame);
+                ActiveGameName = gm.IsActive ? gm.GameName : (_procWatcher.DetectedGame ?? "");
                 GamingEfficiencySummary = gm.IsActive
                     ? $"{gm.Fps:F0} FPS • {gm.FpsPerWatt:F2} Frames/W"
-                    : "";
+                    : (!string.IsNullOrEmpty(ActiveGameName) ? $"🎮 {ActiveGameName}" : "");
             }
             else
             {

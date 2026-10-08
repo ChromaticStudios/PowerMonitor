@@ -475,6 +475,8 @@ public partial class MainWindow : Window
         _tray.Dispose();
         _vm.Dispose();
         Close();
+        try { System.Windows.Application.Current?.Shutdown(0); } catch { }
+        try { Environment.Exit(0); } catch { }
     }
 
     protected override void OnClosing(CancelEventArgs e)

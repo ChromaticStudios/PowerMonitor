@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using PowerMonitor.Config;
 using PowerMonitor.Hardware;
+using PowerMonitor.Services;
 using PowerMonitor.Services.Enterprise;
 
 namespace PowerMonitor.Headless;
@@ -66,6 +67,11 @@ internal static class Program
             case "cfg":
             case "settings":
                 ExecuteConfig(args, config);
+                break;
+
+            case "rtss":
+            case "osd":
+                ExecuteRtss(args, config);
                 break;
 
             case "help":
@@ -529,6 +535,49 @@ internal static class Program
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[LiveStream] Error: {ex.Message}");
+        }
+    }
+
+    private static void ExecuteRtss(string[] args, MonitorConfig config)
+    {
+        using var rtss = new RtssService();
+        if (args.Any(a => a.Equals("--clear", StringComparison.OrdinalIgnoreCase) || a.Equals("-c", StringComparison.OrdinalIgnoreCase)))
+        {
+            rtss.ClearOsd();
+            Console.WriteLine("[RTSS] OSD de PowerMonitor limpiado y removido de la pantalla.");
+            return;
+        }
+
+        using var reader = new HardwareReader(config);
+        var snap = reader.ReadCurrentWatts();
+        bool ok = rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, true);
+        if (ok)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("[RTSS] Telemetría enviada con éxito a RivaTuner Statistics Server (RTSS).");
+            Console.ResetColor();
+            Console.WriteLine($"  * Watts Totales : {snap.TotalWatts:F1} W");
+            Console.WriteLine($"  * CPU           : {(snap.CpuWatts.HasValue ? $"{snap.CpuWatts.Value:F1} W" : "-")}{(snap.CpuTempC.HasValue ? $" ({snap.CpuTempC.Value:F1} °C)" : "")}");
+            Console.WriteLine($"  * GPU           : {(snap.GpuWatts.HasValue ? $"{snap.GpuWatts.Value:F1} W" : "-")}{(snap.GpuTempC.HasValue ? $" ({snap.GpuTempC.Value:F1} °C)" : "")}");
+            if (rtss.CurrentGamingMetrics.IsActive)
+            {
+                Console.WriteLine($"  * Juego Activo  : {rtss.CurrentGamingMetrics.GameName} ({rtss.CurrentGamingMetrics.Fps:F0} FPS)");
+                Console.WriteLine($"  * Eficiencia    : {rtss.CurrentGamingMetrics.FpsPerWatt:F2} Frames/Watt");
+            }
+            Console.WriteLine();
+            Console.ForegroundColor = ConsoleColor.DarkGray;
+            Console.WriteLine("Nota: Juegos protegidos por Anti-Cheat como Roblox (Hyperion) o Valorant (Vanguard)");
+            Console.WriteLine("bloquean el hooking directo de RTSS por seguridad.");
+            Console.WriteLine("Para esos juegos, utilizá el Mini-HUD Gamer nativo de PowerMonitor con el atajo: [Ctrl + Shift + P],");
+            Console.WriteLine("o abrí DesktopOverlayHost.exe de RTSS para renderizar el OSD sobre el escritorio.");
+            Console.ResetColor();
+        }
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.WriteLine("[RTSS] No se pudo conectar con RivaTuner Statistics Server.");
+            Console.ResetColor();
+            Console.WriteLine("Asegurate de que RTSS (RivaTuner Statistics Server) esté abierto en segundo plano.");
         }
     }
 
