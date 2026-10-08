@@ -145,6 +145,8 @@ powermonitor server [puerto] [opciones]
 | `--compact, -c` | Modo compacto (solo Nodo, Total W y Estado). | `powermonitor server --compact` |
 | `--detailed, -d`| Modo detallado con Promedios y Máximos acumulados. | `powermonitor server --detailed` |
 | `--minimal, -m` | Modo minimalista (solo resumen global en kW y por departamento). | `powermonitor server --minimal` |
+| `--top, -n` | Limita la cantidad de nodos mostrados en pantalla (para +1000 PCs). | `powermonitor server --top 25` |
+| `--dept, --filter`| Filtra nodos por nombre de departamento. | `powermonitor server --dept "Render"` |
 | `--help, -h` | Muestra la ayuda interactiva del servidor. | `powermonitor server --help` |
 
 ### Cliente (`powermonitor client`)
@@ -163,11 +165,35 @@ powermonitor client [servidor] [opciones]
 
 ### Configuración y Preferencias (`powermonitor settings` / `config`)
 ```cmd
-powermonitor settings                  :: Abre la interfaz visual gráfica (GUI)
+powermonitor settings                  :: Abre la mini GUI liviana y utilitaria
 powermonitor config                    :: Muestra la configuración actual en la terminal
 powermonitor config --price 120        :: Modifica el precio por kWh
 powermonitor config --hours 8          :: Modifica horas de uso estimadas (ej. 8h oficina, 24h servidor)
 powermonitor config --days 22          :: Modifica días de uso al mes (ej. 22 días hábiles)
 powermonitor config --view compact     :: Cambia la vista por defecto de la terminal
 ```
+
+---
+
+## 6. Despliegue Masivo en Flotas de Miles de PCs (1.000 a 10.000+ máquinas)
+
+Para organizaciones corporativas o campus con cientos o miles de computadoras:
+
+1. **Instalación Silenciosa vía MSI (GPO / Microsoft Intune / SCCM):**
+   ```cmd
+   msiexec /i PowerMonitor-Setup.msi /qn /norestart
+   ```
+2. **Configuración Automática Machine-Wide:**
+   Al desplegar el archivo `config.json` en `C:\ProgramData\PowerMonitor\config.json`, todos los clientes iniciarán automáticamente apuntando al servidor central corporativo sin requerir intervención de los usuarios ni abrir interfaces visuales.
+3. **Servicio o Tarea Programada de Inicio Silencioso:**
+   ```powershell
+   # Registrar tarea en Windows para iniciar el agente al encender la PC (en segundo plano y sin ventana):
+   schtasks /create /tn "PowerMonitorEnterpriseAgent" /tr "powermonitor client 10.0.0.50:52400" /sc onstart /ru SYSTEM
+   ```
+4. **Manejo de Carga en el Servidor:**
+   El servidor TCP asíncrono soporta miles de conexiones simultáneas mediante I/O no bloqueante (`TcpClient` con streams asíncronos y semáforos de lectura). Para visualizar sin desbordar el búfer de la terminal de Windows:
+   - Usa `--top 25` o `--top 50` para ver los nodos con mayor demanda energética en vivo.
+   - Usa `--minimal` para ver el consumo agregado por piso o departamento en kW.
+   - Usa `--dept "Render"` para monitorear únicamente un segmento crítico.
+
 

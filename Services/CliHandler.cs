@@ -562,6 +562,8 @@ Ejemplos:
   powermonitor server --compact                (Muestra solo Nodo, Total W y Estado)
   powermonitor server --detailed               (Muestra Promedios y Máximos por nodo)
   powermonitor server --minimal                (Muestra solo resumen general de flota)
+  powermonitor server --top 20                 (Limita la vista a los 20 nodos de mayor consumo)
+  powermonitor server --dept ""Render""          (Filtra nodos del departamento Render)
 
 Opciones:
   [puerto]                 Puerto TCP a escuchar (por defecto: 52400)
@@ -570,6 +572,8 @@ Opciones:
   --compact, -c            Modo compacto (Nodo, Total W, Estado)
   --detailed, -d           Modo detallado (incluye Promedios y Máximos)
   --minimal, -m            Modo minimalista (solo resumen global en kW y por departamento)
+  --top, -n <numero>       Limita la cantidad de nodos mostrados en pantalla (ideal para +1000 PCs)
+  --dept, --filter <texto> Filtra nodos por nombre de departamento
   --help, -h               Muestra esta ayuda
 ");
     }
@@ -873,6 +877,9 @@ Opciones:
         else if (args.Any(a => a.Equals("--full", StringComparison.OrdinalIgnoreCase) || a.Equals("-f", StringComparison.OrdinalIgnoreCase)))
             viewMode = "Full";
 
+        int? topLimit = null;
+        string? filterDept = null;
+
         for (; idx < args.Length; idx++)
         {
             var arg = SanitizeArg(args[idx]);
@@ -880,6 +887,15 @@ Opciones:
             {
                 var val = SanitizeArg(args[++idx]);
                 if (int.TryParse(val, out int p)) port = p;
+            }
+            else if ((arg.Equals("--top", StringComparison.OrdinalIgnoreCase) || arg.Equals("-n", StringComparison.OrdinalIgnoreCase)) && idx + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++idx]);
+                if (int.TryParse(val, out int t) && t > 0) topLimit = t;
+            }
+            else if ((arg.Equals("--dept", StringComparison.OrdinalIgnoreCase) || arg.Equals("--filter", StringComparison.OrdinalIgnoreCase)) && idx + 1 < args.Length)
+            {
+                filterDept = SanitizeArg(args[++idx]);
             }
         }
 
@@ -909,6 +925,12 @@ Opciones:
                     float totalKw = server.GetTotalFleetKw();
                     int onlineCount = server.GetOnlineNodesCount();
 
+                    float avgWattsPerNode = onlineCount > 0 ? (totalW / onlineCount) : 0f;
+                    var onlineWithCpu = nodes.Where(n => n.IsOnline && n.LatestPacket.CpuWatts.HasValue).ToList();
+                    float avgCpu = onlineWithCpu.Count > 0 ? (float)onlineWithCpu.Average(n => n.LatestPacket.CpuWatts!.Value) : 0f;
+                    var onlineWithGpu = nodes.Where(n => n.IsOnline && n.LatestPacket.GpuWatts.HasValue).ToList();
+                    float avgGpu = onlineWithGpu.Count > 0 ? (float)onlineWithGpu.Average(n => n.LatestPacket.GpuWatts!.Value) : 0f;
+
                     float hoursMonth = config.DailyUsageHours * config.MonthlyUsageDays;
                     float estKwhMonth = (totalW / 1000f) * hoursMonth;
                     float estCostMonth = config.CalculateMonthlyCost(estKwhMonth);
@@ -918,7 +940,10 @@ Opciones:
 
                     Console.WriteLine("==========================================================================");
                     Console.WriteLine($"  POWERMONITOR ENTERPRISE SERVER - HUB DE FLOTA [Puerto: {port}]");
-                    Console.WriteLine($"  PCs Conectadas: {onlineCount}/{nodes.Count} activas | Flota: {totalKw:F2} kW | Costo Est: ${estCostMonth:N0} {currency}/mes");
+                    string headerStats = onlineCount > 0
+                        ? $"  PCs Conectadas: {onlineCount}/{nodes.Count} activas | Prom: {avgWattsPerNode:F1} W/PC | Flota: {totalKw:F2} kW | Costo Est: ${estCostMonth:N0} {currency}/mes"
+                        : $"  PCs Conectadas: 0/{nodes.Count} activas | Flota: 0,00 kW | Costo Est: $0 {currency}/mes";
+                    Console.WriteLine(headerStats);
                     Console.WriteLine($"  (Cálculo: {config.DailyUsageHours:F0}h/d x {config.MonthlyUsageDays}d/m @ ${config.GetCurrentPrice():F2} {currency}/kWh | Modo: {viewMode})");
                     Console.WriteLine("==========================================================================");
 
@@ -963,63 +988,145 @@ Opciones:
                                 Console.WriteLine($"  * {kvp.Key,-20}: {kvp.Value,7:F1} W  ({kvp.Value / 1000f:F3} kW)");
                             }
                         }
-                        Console.WriteLine("==========================================================================");
-                    }
-                    else if (viewMode.Equals("Compact", StringComparison.OrdinalIgnoreCase))
-                    {
-                        Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}", "NODO", "TOTAL (W)", "ESTADO"));
-                        Console.WriteLine("--------------------------------------------------------------------------");
-                        foreach (var n in nodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts))
+                        if (config.CliShowAverages && onlineCount > 0)
                         {
-                            string status = n.IsOnline ? "ONLINE" : "OFFLINE";
-                            Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}",
-                                Truncate(n.Id, 34),
-                                $"{n.LatestPacket.TotalWatts:F1} W",
-                                status));
+                            Console.WriteLine("  ------------------------------------------------------------------");
+                            Console.WriteLine($"  * Promedio por PC activa : {avgWattsPerNode:F1} W  ({avgWattsPerNode / 1000f:F3} kW)");
+                            Console.WriteLine($"  * Consumo Total de Flota : {totalW:F1} W  ({totalKw:F2} kW)");
                         }
                         Console.WriteLine("==========================================================================");
                     }
-                    else if (viewMode.Equals("Detailed", StringComparison.OrdinalIgnoreCase))
+                    else
                     {
-                        Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "ACTUAL", "PROM (W)", "MAX (W)", "ESTADO"));
-                        Console.WriteLine("-----------------------------------------------------------------------------------------");
-                        foreach (var n in nodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts))
+                        var filteredNodes = nodes.AsEnumerable();
+                        if (!string.IsNullOrWhiteSpace(filterDept))
                         {
-                            var p = n.LatestPacket;
-                            string cpu = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1} W" : "N/D";
-                            string gpu = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1} W" : "N/D";
-                            string status = n.IsOnline ? "ONLINE" : "OFFLINE";
-                            Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
-                                Truncate(n.Id, 15),
-                                Truncate(p.Department, 10),
-                                cpu,
-                                gpu,
-                                $"{p.TotalWatts:F1} W",
-                                $"{n.AverageWatts:F1} W",
-                                $"{n.MaxWatts:F1} W",
-                                status));
+                            filteredNodes = filteredNodes.Where(n => n.LatestPacket.Department.Contains(filterDept, StringComparison.OrdinalIgnoreCase));
                         }
-                        Console.WriteLine("=========================================================================================");
-                    }
-                    else // Full
-                    {
-                        Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "TOTAL (W)", "ESTADO"));
-                        Console.WriteLine("--------------------------------------------------------------------------");
-                        foreach (var n in nodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts))
+
+                        var sortedList = filteredNodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts).ToList();
+                        var displayedNodes = topLimit.HasValue && topLimit.Value > 0 ? sortedList.Take(topLimit.Value).ToList() : sortedList;
+
+                        if (viewMode.Equals("Compact", StringComparison.OrdinalIgnoreCase))
                         {
-                            var p = n.LatestPacket;
-                            string cpu = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1} W" : "N/D";
-                            string gpu = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1} W" : "N/D";
-                            string status = n.IsOnline ? "ONLINE" : "OFFLINE";
-                            Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}",
-                                Truncate(n.Id, 18),
-                                Truncate(p.Department, 14),
-                                cpu,
-                                gpu,
-                                $"{p.TotalWatts:F1} W",
-                                status));
+                            Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}", "NODO", "TOTAL (W)", "ESTADO"));
+                            Console.WriteLine("--------------------------------------------------------------------------");
+                            foreach (var n in displayedNodes)
+                            {
+                                string status = n.IsOnline ? "ONLINE" : "OFFLINE";
+                                Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}",
+                                    Truncate(n.Id, 34),
+                                    $"{n.LatestPacket.TotalWatts:F1} W",
+                                    status));
+                            }
+                            if (sortedList.Count > displayedNodes.Count)
+                            {
+                                Console.WriteLine($"  [... y {sortedList.Count - displayedNodes.Count} nodos más no mostrados. Usa --top {sortedList.Count} para ver todos]");
+                            }
+                            if (config.CliShowAverages && onlineCount > 0)
+                            {
+                                Console.WriteLine("--------------------------------------------------------------------------");
+                                Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}",
+                                    $"PROMEDIO FLOTA ({onlineCount} PCs)",
+                                    $"{avgWattsPerNode:F1} W",
+                                    "ACTIVO"));
+                                Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}",
+                                    $"TOTAL FLOTA ({nodes.Count} PCs)",
+                                    $"{totalW:F1} W",
+                                    $"{totalKw:F2} kW"));
+                            }
+                            Console.WriteLine("==========================================================================");
                         }
-                        Console.WriteLine("==========================================================================");
+                        else if (viewMode.Equals("Detailed", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "ACTUAL", "PROM (W)", "MAX (W)", "ESTADO"));
+                            Console.WriteLine("-----------------------------------------------------------------------------------------");
+                            foreach (var n in displayedNodes)
+                            {
+                                var p = n.LatestPacket;
+                                string cpu = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1} W" : "N/D";
+                                string gpu = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1} W" : "N/D";
+                                string status = n.IsOnline ? "ONLINE" : "OFFLINE";
+                                Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
+                                    Truncate(n.Id, 15),
+                                    Truncate(p.Department, 10),
+                                    cpu,
+                                    gpu,
+                                    $"{p.TotalWatts:F1} W",
+                                    $"{n.AverageWatts:F1} W",
+                                    $"{n.MaxWatts:F1} W",
+                                    status));
+                            }
+                            if (sortedList.Count > displayedNodes.Count)
+                            {
+                                Console.WriteLine($"  [... y {sortedList.Count - displayedNodes.Count} nodos más no mostrados. Usa --top {sortedList.Count} para ver todos]");
+                            }
+                            if (config.CliShowAverages && onlineCount > 0)
+                            {
+                                Console.WriteLine("-----------------------------------------------------------------------------------------");
+                                Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
+                                    "PROMEDIO FLOTA",
+                                    $"{onlineCount} PCs",
+                                    avgCpu > 0 ? $"{avgCpu:F1} W" : "-",
+                                    avgGpu > 0 ? $"{avgGpu:F1} W" : "-",
+                                    $"{avgWattsPerNode:F1} W",
+                                    $"{avgWattsPerNode:F1} W",
+                                    "-",
+                                    "ACTIVO"));
+                                Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
+                                    "TOTAL FLOTA",
+                                    "TODOS",
+                                    "-",
+                                    "-",
+                                    $"{totalW:F1} W",
+                                    "-",
+                                    "-",
+                                    $"{totalKw:F2} kW"));
+                            }
+                            Console.WriteLine("================================================================-------------------------");
+                        }
+                        else // Full
+                        {
+                            Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "TOTAL (W)", "ESTADO"));
+                            Console.WriteLine("--------------------------------------------------------------------------");
+                            foreach (var n in displayedNodes)
+                            {
+                                var p = n.LatestPacket;
+                                string cpu = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1} W" : "N/D";
+                                string gpu = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1} W" : "N/D";
+                                string status = n.IsOnline ? "ONLINE" : "OFFLINE";
+                                Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}",
+                                    Truncate(n.Id, 18),
+                                    Truncate(p.Department, 14),
+                                    cpu,
+                                    gpu,
+                                    $"{p.TotalWatts:F1} W",
+                                    status));
+                            }
+                            if (sortedList.Count > displayedNodes.Count)
+                            {
+                                Console.WriteLine($"  [... y {sortedList.Count - displayedNodes.Count} nodos más no mostrados. Usa --top {sortedList.Count} para ver todos]");
+                            }
+                            if (config.CliShowAverages && onlineCount > 0)
+                            {
+                                Console.WriteLine("--------------------------------------------------------------------------");
+                                Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}",
+                                    "PROMEDIO FLOTA",
+                                    $"{onlineCount} PCs activas",
+                                    avgCpu > 0 ? $"{avgCpu:F1} W" : "-",
+                                    avgGpu > 0 ? $"{avgGpu:F1} W" : "-",
+                                    $"{avgWattsPerNode:F1} W",
+                                    "ACTIVO"));
+                                Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}",
+                                    "TOTAL FLOTA",
+                                    $"{nodes.Count} PCs total",
+                                    "-",
+                                    "-",
+                                    $"{totalW:F1} W",
+                                    $"{totalKw:F2} kW"));
+                            }
+                            Console.WriteLine("==========================================================================");
+                        }
                     }
 
                     Console.WriteLine($"[Actualizado: {DateTime.Now:HH:mm:ss} | Puerto TCP: {port} | Ctrl+C para salir]");
