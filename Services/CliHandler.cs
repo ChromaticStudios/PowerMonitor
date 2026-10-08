@@ -43,8 +43,8 @@ public static class CliHandler
         // 1. Si no hay argumentos:
         if (args.Length == 0)
         {
-            // Si fue invocado desde CMD o PowerShell, nos acoplamos y mostramos la ayuda
-            if (AttachConsole(ATTACH_PARENT_PROCESS))
+            // Si fue invocado con stdout redirigido o desde consola CMD/PowerShell, mostramos la ayuda
+            if (Console.IsOutputRedirected || AttachConsole(ATTACH_PARENT_PROCESS))
             {
                 AttachToParentConsole();
                 PrintHelp();
@@ -137,6 +137,12 @@ public static class CliHandler
     {
         try
         {
+            if (Console.IsOutputRedirected)
+            {
+                // Si la salida está redirigida por PowerShell, script o archivo, no forzamos CONOUT$
+                return;
+            }
+
             if (!AttachConsole(ATTACH_PARENT_PROCESS))
             {
                 AllocConsole();

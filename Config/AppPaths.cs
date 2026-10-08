@@ -48,15 +48,11 @@ public static class AppPaths
             // 1. Migración de Base de Datos SQLite (power_log.db)
             if (!File.Exists(DatabasePath))
             {
-                // Buscar posibles bases de datos anteriores para no perder el historial de ayer
+                // Buscar posibles bases de datos anteriores para no perder el historial
                 var candidateDbs = new[]
                 {
                     Path.Combine(baseDir, "power_log.db"),
-                    Path.Combine(baseDir, "..", "AppPublish", "power_log.db"),
-                    Path.Combine(baseDir, "..", "..", "..", "bin", "AppPublish", "power_log.db"),
-                    Path.Combine(baseDir, "..", "..", "..", "publish", "power_log.db"),
-                    @"E:\Downloads\PowerMonitor\bin\AppPublish\power_log.db",
-                    @"E:\Downloads\PowerMonitor\publish\power_log.db"
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerMonitor", "power_log.db")
                 };
 
                 string? bestSource = null;
@@ -100,7 +96,7 @@ public static class AppPaths
                 var candidateConfigs = new[]
                 {
                     Path.Combine(baseDir, "config.json"),
-                    @"E:\Downloads\PowerMonitor\bin\AppPublish\config.json"
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerMonitor", "config.json")
                 };
 
                 foreach (var candidate in candidateConfigs)
