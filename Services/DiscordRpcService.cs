@@ -38,6 +38,13 @@ public sealed class DiscordRpcService : IDisposable
     private float? _cachedCpu;
     private float? _cachedGpu;
     private float _cachedCost = 0f;
+    private float? _cachedCpuTemp;
+    private float? _cachedGpuTemp;
+    private float _cachedBasal = 0f;
+    private float? _cachedWall;
+    private string? _cachedGame;
+    private float _cachedFps = 0f;
+    private float _cachedFpsWatt = 0f;
     private bool _hasCachedData;
 
     public DiscordRpcService(MonitorConfig config)
@@ -84,15 +91,32 @@ public sealed class DiscordRpcService : IDisposable
     }
 
     /// <summary>
-    /// Actualiza la presencia. Respeta el intervalo configurado y solo actualiza
-    /// cuando hay un cambio ≥1W o pasó el tiempo configurado.
+    /// Actualiza la presencia con todas las métricas de hardware y gaming disponibles.
     /// </summary>
-    public void Update(float totalWatts, float? cpuWatts, float? gpuWatts, float monthlyCost)
+    public void Update(
+        float totalWatts,
+        float? cpuWatts,
+        float? gpuWatts,
+        float monthlyCost,
+        float? cpuTempC = null,
+        float? gpuTempC = null,
+        float basalWatts = 0f,
+        float? wallWatts = null,
+        string? gameName = null,
+        float fps = 0f,
+        float fpsPerWatt = 0f)
     {
         _cachedWatts = totalWatts;
         _cachedCpu = cpuWatts;
         _cachedGpu = gpuWatts;
         _cachedCost = monthlyCost;
+        _cachedCpuTemp = cpuTempC;
+        _cachedGpuTemp = gpuTempC;
+        _cachedBasal = basalWatts;
+        _cachedWall = wallWatts;
+        _cachedGame = gameName;
+        _cachedFps = fps;
+        _cachedFpsWatt = fpsPerWatt;
         _hasCachedData = true;
 
         if (!_config.DiscordRpcEnabled || _client is null || !_initialized) return;
@@ -107,27 +131,60 @@ public sealed class DiscordRpcService : IDisposable
         _lastWatts = totalWatts;
         _lastUpdate = now;
 
-        PushPresence(totalWatts, cpuWatts, gpuWatts, monthlyCost);
+        PushPresence(totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt);
     }
 
-    private void PushPresence(float totalWatts, float? cpuWatts, float? gpuWatts, float monthlyCost)
+    public void UpdateActivityType()
+    {
+        if (_hasCachedData && _client != null && _initialized)
+        {
+            PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost, _cachedCpuTemp, _cachedGpuTemp, _cachedBasal, _cachedWall, _cachedGame, _cachedFps, _cachedFpsWatt);
+        }
+    }
+
+    private ActivityType GetActivityType()
+    {
+        string t = (_config.DiscordActivityType ?? "Watching").Trim().ToLowerInvariant();
+        return t switch
+        {
+            "playing" or "juego" or "jugando" => ActivityType.Playing,
+            "listening" or "escuchando" or "musica" => ActivityType.Listening,
+            "competing" or "compitiendo" or "competir" => ActivityType.Competing,
+            _ => ActivityType.Watching // Default: Viendo
+        };
+    }
+
+    private void PushPresence(
+        float totalWatts,
+        float? cpuWatts,
+        float? gpuWatts,
+        float monthlyCost,
+        float? cpuTempC,
+        float? gpuTempC,
+        float basalWatts,
+        float? wallWatts,
+        string? gameName,
+        float fps,
+        float fpsPerWatt)
     {
         if (_client == null || !_initialized) return;
 
-        string detail = FormatString(_config.DiscordDetailFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost);
-        string state = FormatString(_config.DiscordStateFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost);
+        string detail = FormatString(_config.DiscordDetailFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt);
+        string state = FormatString(_config.DiscordStateFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt);
+        ActivityType actType = GetActivityType();
 
         try
         {
             _client.SetPresence(new RichPresence
             {
+                Type = actType,
                 Details = detail,
                 State = state,
                 Timestamps = Timestamps.Now,
                 Assets = new Assets
                 {
                     LargeImageKey = ASSET_LARGE,
-                    LargeImageText = "PowerMonitor by Chromatic Studios",
+                    LargeImageText = $"PowerMonitor ({_config.GetPsuEfficiencyDisplay()})",
                     SmallImageKey = ASSET_SMALL,
                     SmallImageText = "Chromatic Studios"
                 },
@@ -145,9 +202,9 @@ public sealed class DiscordRpcService : IDisposable
         {
             try
             {
-                // Fallback sin assets/botones en caso de que las claves de imagen o URL fallen en el portal de Discord
                 _client.SetPresence(new RichPresence
                 {
+                    Type = actType,
                     Details = detail,
                     State = state,
                     Timestamps = Timestamps.Now
@@ -170,7 +227,6 @@ public sealed class DiscordRpcService : IDisposable
     {
         if (_initialized || _disposed) return;
 
-        // Verificar si Discord está corriendo antes de intentar conectar
         if (!IsDiscordProcessRunning())
         {
             SetStatus("⚪ Discord cerrado (esperando...)");
@@ -190,7 +246,7 @@ public sealed class DiscordRpcService : IDisposable
                 SetStatus($"🟢 Conectado ({e.User.Username})");
                 if (_hasCachedData)
                 {
-                    PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost);
+                    PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost, _cachedCpuTemp, _cachedGpuTemp, _cachedBasal, _cachedWall, _cachedGame, _cachedFps, _cachedFpsWatt);
                 }
             };
 
@@ -205,7 +261,6 @@ public sealed class DiscordRpcService : IDisposable
                 SetStatus($"⚠️ Error: {e.Message}");
             };
 
-            // OnConnectionFailed: Discord se fue mientras estábamos conectados
             _client.OnConnectionFailed += (_, _) =>
             {
                 SetStatus("⚪ Conexión perdida, reintentando...");
@@ -241,13 +296,8 @@ public sealed class DiscordRpcService : IDisposable
         }
     }
 
-    /// <summary>
-    /// Detecta si Discord está corriendo chequeando nombres de proceso conocidos.
-    /// Mucho más rápido y limpio que intentar conectar al pipe directamente.
-    /// </summary>
     private static bool IsDiscordProcessRunning()
     {
-        // Nombres de proceso de todas las variantes de Discord
         ReadOnlySpan<string> names = ["Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment"];
 
         try
@@ -257,7 +307,6 @@ public sealed class DiscordRpcService : IDisposable
                 var procs = System.Diagnostics.Process.GetProcessesByName(name);
                 if (procs.Length > 0)
                 {
-                    // Dispose de los objetos Process para evitar handle leak
                     foreach (var p in procs) p.Dispose();
                     return true;
                 }
@@ -273,15 +322,49 @@ public sealed class DiscordRpcService : IDisposable
 
     /// <summary>
     /// Interpola los placeholders del formato configurado en el portal de Discord.
-    /// Soporta: {watts}, {cpu}, {gpu}, {cost}
+    /// Soporta: {watts}, {wall}, {cpu}, {gpu}, {cpu_temp}, {gpu_temp}, {basal}, {cost}, {psu}, {game}, {fps}, {fps_watt}, {pc}, {price}, {currency}, {uptime}
     /// </summary>
-    private static string FormatString(string fmt, float watts, float? cpu, float? gpu, float cost)
+    private string FormatString(
+        string fmt,
+        float watts,
+        float? cpu,
+        float? gpu,
+        float cost,
+        float? cpuTemp,
+        float? gpuTemp,
+        float basal,
+        float? wallWatts,
+        string? gameName,
+        float fps,
+        float fpsPerWatt)
     {
+        if (string.IsNullOrWhiteSpace(fmt)) return "";
+
+        float effectiveWall = wallWatts ?? (watts * _config.GetPsuFactor());
+        string psuName = _config.GetPsuEfficiencyDisplay();
+        string currency = string.IsNullOrWhiteSpace(_config.CurrencySymbol) ? "ARS" : _config.CurrencySymbol;
+
+        var uptimeTs = TimeSpan.FromMilliseconds(Environment.TickCount64);
+        string uptimeStr = uptimeTs.TotalHours >= 1 ? $"{(int)uptimeTs.TotalHours}h {uptimeTs.Minutes}m" : $"{uptimeTs.Minutes}m";
+
         return fmt
             .Replace("{watts}", $"{watts:F1}")
+            .Replace("{wall}", $"{effectiveWall:F1}")
+            .Replace("{wall_watts}", $"{effectiveWall:F1}")
             .Replace("{cpu}", cpu.HasValue ? $"{cpu.Value:F1}" : "N/D")
             .Replace("{gpu}", gpu.HasValue ? $"{gpu.Value:F1}" : "N/D")
-            .Replace("{cost}", $"{cost:N0}");
+            .Replace("{cpu_temp}", cpuTemp.HasValue ? $"{cpuTemp.Value:F0}°C" : "N/D")
+            .Replace("{gpu_temp}", gpuTemp.HasValue ? $"{gpuTemp.Value:F0}°C" : "N/D")
+            .Replace("{basal}", $"{basal:F1}")
+            .Replace("{cost}", $"{cost:N0}")
+            .Replace("{currency}", currency)
+            .Replace("{price}", $"{_config.GetCurrentPrice():F2}")
+            .Replace("{psu}", psuName)
+            .Replace("{pc}", Environment.MachineName)
+            .Replace("{uptime}", uptimeStr)
+            .Replace("{game}", !string.IsNullOrWhiteSpace(gameName) ? gameName : "Escritorio")
+            .Replace("{fps}", fps > 0 ? $"{fps:F0}" : "0")
+            .Replace("{fps_watt}", fpsPerWatt > 0 ? $"{fpsPerWatt:F2}" : "0");
     }
 
     public void Dispose()

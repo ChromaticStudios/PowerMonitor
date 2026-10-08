@@ -40,10 +40,12 @@ Diseñado para máxima visibilidad sin penalizar los fotogramas por segundo (0% 
   - **OLED Puro:** Fondo negro `#000000` absoluto para pantallas OLED y ahorro de energía.
 - **⚡ Widget Acoplable en la Barra de Tareas:**
   - Micro-indicador acoplado junto al reloj y la bandeja del sistema de Windows 10 y 11 para ver el consumo de reojo en todo momento.
-- **🎮 Mini-HUD Gamer y OSD:**
+- **🎮 Mini-HUD Gamer, OSD y Discord Rich Presence:**
   - Atajo global `Ctrl + Shift + P` para desplegar el HUD flotante translúcido sobre cualquier juego.
-  - Integración nativa con RivaTuner Statistics Server (RTSS) y Discord Rich Presence.
-- **📊 Histórico y Finanzas:**
+  - Integración nativa con RivaTuner Statistics Server (RTSS) para OSD de FPS, Watts y eficiencia por frame.
+  - **Discord Rich Presence Enriquecido:** Tipos de actividad configurables (*Viendo*, *Jugando*, *Escuchando*, *Compitiendo*) con 16 variables dinámicas (`{watts}`, `{wall}`, `{cpu_temp}`, `{gpu_temp}`, `{cost}`, `{fps}`, `{game}`, etc.).
+- **📊 Histórico, Finanzas y Eficiencia de Fuentes (PSU):**
+  - Factor de eficiencia de fuentes reales: 80 Plus (Común/White 80%, Bronze, Silver, Gold, Platinum, Titanium), fuentes genéricas (~75%) y **porcentaje exacto personalizado** para calcular el consumo exacto tomado de la pared (`{wall}`).
   - Pestañas de análisis diario, semanal, mensual y anual con promedios, picos y mínimos.
   - Proyección de facturación eléctrica en moneda local con subsidios escalonados (ej. tope 400 kWh) y exportación a CSV.
 
@@ -165,8 +167,14 @@ powermonitor client 10.0.0.50 --silent :: Ejecuta en segundo plano invisible (Da
 
 ## 🚀 Instalación y Compilación
 
-### Instalador Oficial
-Descargá el paquete oficial **`PowerMonitor-Setup.msi`** desde la sección de [Releases](https://github.com/SoyLevita/PowerMonitor/releases).
+### Instaladores Oficiales (v0.3.0)
+
+Elegí el instalador adecuado para tu caso de uso desde [Releases](https://github.com/SoyLevita/PowerMonitor/releases):
+
+| Instalador | Tamaño | Diseñado para | Incluye |
+| :--- | :--- | :--- | :--- |
+| **`PowerMonitor-0.3.0-Setup.msi`** | **~27 MB** | Estaciones de trabajo, creadores, gamers y PCs individuales | Interfaz gráfica moderna, tray widget, mini-HUD gamer flotante (`Ctrl+Shift+P`), overlay RTSS, Discord Rich Presence enriquecido, mini GUI utilitaria y herramientas CLI. |
+| **`PowerMonitor-0.3.0-Headless-Setup.msi`** | **~9 MB** | Servidores, nodos de render, racks y despliegue masivo en flotas (+1.000 PCs) | Binario nativo de consola ultra ligero (`PowerMonitor.Headless.exe`), consumo mínimo de 12-18 MB de RAM, 0 dependencias gráficas, Hub de Flota TCP centralizado y agente de telemetría de fondo silencioso (`--silent`). |
 
 ### Compilación desde el Código Fuente
 1. Cloná el repositorio:

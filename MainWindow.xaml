@@ -840,7 +840,24 @@
                                     <ComboBoxItem Content="80 Plus Gold (~90%)"          Tag="{x:Static config:PsuEfficiency.PlusGold}"/>
                                     <ComboBoxItem Content="80 Plus Platinum (~92%)"      Tag="{x:Static config:PsuEfficiency.PlusPlatinum}"/>
                                     <ComboBoxItem Content="80 Plus Titanium (~94%)"      Tag="{x:Static config:PsuEfficiency.PlusTitanium}"/>
+                                    <ComboBoxItem Content="Personalizado (porcentaje)"   Tag="{x:Static config:PsuEfficiency.Custom}"/>
                                 </ComboBox>
+                            </Grid>
+                            <Grid Margin="0,8,0,0" Visibility="{Binding IsCustomPsuVisible, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Porcentaje exacto:"
+                                           Foreground="{DynamicResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="80"
+                                         Text="{Binding CustomPsuPercentText, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Introduce la eficiencia de la fuente entre 40% y 100% (ej. 75)"/>
+                                <TextBlock Grid.Column="2" Text="%"
+                                           Foreground="{DynamicResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </Grid>
                             <CheckBox Content="Precisi&#xF3;n Ultra Espec&#xED;fica (x3 CPU)"
                                       IsChecked="{Binding UltraSpecificPrecision}"
@@ -1000,6 +1017,25 @@
                                     <ColumnDefinition Width="180"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Tipo de actividad:"
+                                           Foreground="{StaticResource TxtMuted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <ComboBox Grid.Column="1" Width="190"
+                                          Style="{StaticResource DarkComboBox}"
+                                          ItemContainerStyle="{StaticResource DarkComboBoxItem}"
+                                          SelectedValue="{Binding DiscordActivityType}"
+                                          SelectedValuePath="Tag">
+                                    <ComboBoxItem Content="Viendo (Watching)" Tag="Watching"/>
+                                    <ComboBoxItem Content="Jugando (Playing)" Tag="Playing"/>
+                                    <ComboBoxItem Content="Escuchando (Listening)" Tag="Listening"/>
+                                    <ComboBoxItem Content="Compitiendo (Competing)" Tag="Competing"/>
+                                </ComboBox>
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Intervalo actualizaci&#xF3;n (s):"
                                            Foreground="{StaticResource TxtMuted}"
                                            FontSize="12" VerticalAlignment="Center"/>
@@ -1031,9 +1067,9 @@
                                          Text="{Binding DiscordStateFormat,
                                              UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <TextBlock Text="Variables disponibles: {watts}  {cpu}  {gpu}  {cost}"
+                            <TextBlock Text="Variables: {watts}  {wall}  {cpu}  {gpu}  {cpu_temp}  {gpu_temp}  {basal}  {cost}  {currency}  {price}  {psu}  {pc}  {uptime}  {game}  {fps}  {fps_watt}"
                                        Foreground="{StaticResource TxtMuted}"
-                                       FontSize="10" Opacity="0.7"/>
+                                       FontSize="10" Opacity="0.75" TextWrapping="Wrap" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Border>
 

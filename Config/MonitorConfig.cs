@@ -18,7 +18,7 @@ public enum AccuracyMode { Baja, Media, Alta, MuyAlta, UltraAlta }
 /// Eficiencia de la fuente de poder (PSU). Afecta el consumo real de la pared.
 /// La DB solo guarda consumo del sistema; el costo real incluye la ineficiencia.
 /// </summary>
-public enum PsuEfficiency { None, Generic, PlusWhite, PlusBronze, PlusSilver, PlusGold, PlusPlatinum, PlusTitanium }
+public enum PsuEfficiency { None, Generic, PlusWhite, PlusBronze, PlusSilver, PlusGold, PlusPlatinum, PlusTitanium, Custom }
 
 public class MonitorConfig
 {
@@ -81,8 +81,10 @@ public class MonitorConfig
     /// <summary>Intervalo de actualización en segundos (10–600).</summary>
     public int DiscordUpdateIntervalSeconds { get; set; } = 30;
     public string DiscordDownloadUrl { get; set; } = "https://google.com";
-    public string DiscordDetailFormat { get; set; } = "⚡ {watts} W consumo total";
-    public string DiscordStateFormat { get; set; } = "CPU: {cpu}W | GPU: {gpu}W";
+    public string DiscordDetailFormat { get; set; } = "⚡ {watts} W (Pared: {wall} W)";
+    public string DiscordStateFormat { get; set; } = "CPU: {cpu}W ({cpu_temp}) | GPU: {gpu}W ({gpu_temp})";
+    /// <summary>Tipo de actividad en Discord: "Watching" (Viendo), "Playing" (Jugando), "Listening" (Escuchando), "Competing" (Compitiendo).</summary>
+    public string DiscordActivityType { get; set; } = "Watching";
 
     // ── Gaming Mode ───────────────────────────────────────────────────────────
     public bool GamingModeEnabled { get; set; } = true;
@@ -212,9 +214,10 @@ public class MonitorConfig
     /// </summary>
     public float GetPsuFactor()
     {
-        if (CustomPsuEfficiencyPercent.HasValue && CustomPsuEfficiencyPercent.Value > 0)
+        if (PsuEfficiency == PsuEfficiency.Custom || (CustomPsuEfficiencyPercent.HasValue && CustomPsuEfficiencyPercent.Value > 0))
         {
-            float eff = Math.Clamp(CustomPsuEfficiencyPercent.Value, 40f, 100f) / 100f;
+            float pct = CustomPsuEfficiencyPercent ?? 80f;
+            float eff = Math.Clamp(pct, 40f, 100f) / 100f;
             return 1f / eff;
         }
 
@@ -233,9 +236,10 @@ public class MonitorConfig
 
     public string GetPsuEfficiencyDisplay()
     {
-        if (CustomPsuEfficiencyPercent.HasValue && CustomPsuEfficiencyPercent.Value > 0)
+        if (PsuEfficiency == PsuEfficiency.Custom || (CustomPsuEfficiencyPercent.HasValue && CustomPsuEfficiencyPercent.Value > 0))
         {
-            return $"{CustomPsuEfficiencyPercent.Value:F1}% Personalizado/Genérica (x{GetPsuFactor():F2})";
+            float pct = CustomPsuEfficiencyPercent ?? 80f;
+            return $"{pct:F1}% Personalizado/Exacto (x{GetPsuFactor():F2})";
         }
 
         return PsuEfficiency switch

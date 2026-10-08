@@ -231,11 +231,41 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _config.PsuEfficiency;
         set
         {
-            if (_config.PsuEfficiency != value || _config.CustomPsuEfficiencyPercent != null)
+            if (_config.PsuEfficiency != value)
             {
                 _config.PsuEfficiency = value;
-                _config.CustomPsuEfficiencyPercent = null;
+                if (value != PsuEfficiency.Custom)
+                {
+                    _config.CustomPsuEfficiencyPercent = null;
+                }
+                else if (!_config.CustomPsuEfficiencyPercent.HasValue || _config.CustomPsuEfficiencyPercent.Value <= 0)
+                {
+                    _config.CustomPsuEfficiencyPercent = 80f; // Default 80% al elegir personalizado
+                }
+
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsCustomPsuVisible));
+                OnPropertyChanged(nameof(CustomPsuPercentText));
+                OnPropertyChanged(nameof(WallWattsDisplay));
+                RefreshCost();
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    public bool IsCustomPsuVisible => _config.PsuEfficiency == PsuEfficiency.Custom || (_config.CustomPsuEfficiencyPercent.HasValue && _config.CustomPsuEfficiencyPercent.Value > 0);
+
+    public string CustomPsuPercentText
+    {
+        get => (_config.CustomPsuEfficiencyPercent ?? 80f).ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+        set
+        {
+            if (float.TryParse(value.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float pct))
+            {
+                _config.CustomPsuEfficiencyPercent = Math.Clamp(pct, 40f, 100f);
+                _config.PsuEfficiency = PsuEfficiency.Custom;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsCustomPsuVisible));
                 OnPropertyChanged(nameof(WallWattsDisplay));
                 RefreshCost();
                 _config.Save(_configPath);
@@ -445,6 +475,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string DiscordStatusText => _discord.StatusText;
+
+    public string DiscordActivityType
+    {
+        get => string.IsNullOrWhiteSpace(_config.DiscordActivityType) ? "Watching" : _config.DiscordActivityType;
+        set
+        {
+            if (_config.DiscordActivityType != value)
+            {
+                _config.DiscordActivityType = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                _discord.UpdateActivityType();
+            }
+        }
+    }
 
     public int DiscordUpdateIntervalSeconds
     {
@@ -835,9 +880,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             CheckAlert(snap.TotalWatts);
             CheckTempAlert(snap.CpuTempC, snap.GpuTempC);
 
-            float cost = (_emaWatts / 1000f * 24f * 30f) * _config.GetCurrentPrice();
-            _discord.Update(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, cost);
-
             if (_config.RtssOsdEnabled)
             {
                 _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, _config.ShowFpsInOsd);
@@ -857,6 +899,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 IsGamingActive = false;
                 GamingEfficiencySummary = "";
             }
+
+            float cost = (_emaWatts / 1000f * 24f * 30f) * _config.GetCurrentPrice();
+            float wallW = snap.TotalWatts * _config.GetPsuFactor();
+            _discord.Update(
+                snap.TotalWatts,
+                snap.CpuWatts,
+                snap.GpuWatts,
+                cost,
+                snap.CpuTempC,
+                snap.GpuTempC,
+                snap.BasalWatts,
+                wallW,
+                IsGamingActive ? ActiveGameName : null,
+                IsGamingActive ? CurrentFps : 0f,
+                IsGamingActive ? FpsPerWatt : 0f);
             WattsUpdated?.Invoke(snap.TotalWatts);
         }
         finally { _reading = false; }
