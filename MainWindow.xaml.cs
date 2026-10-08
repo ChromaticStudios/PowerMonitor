@@ -155,21 +155,8 @@ public partial class MainWindow : Window
                 WindowState = WindowState.Maximized;
             }
 
-            switch (_vm.Config.ActiveTab)
-            {
-                case "Tiempo Real":
-                    TabCharts.IsChecked = true;
-                    break;
-                case "Histórico":
-                    TabHistory.IsChecked = true;
-                    break;
-                case "Configuración":
-                    TabConfig.IsChecked = true;
-                    break;
-                default:
-                    TabDash.IsChecked = true;
-                    break;
-            }
+            // Pestaña inicial: Siempre Dashboard al iniciar para ver métricas y consumo en vivo de inmediato
+            TabDash.IsChecked = true;
         }
         catch { }
 

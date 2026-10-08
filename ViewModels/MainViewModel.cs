@@ -61,8 +61,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (Set(ref _currentTab, value))
             {
-                _config.ActiveTab = value;
-                _config.Save(_configPath);
+                if (value != "Configuración")
+                {
+                    _config.ActiveTab = value;
+                    _config.Save(_configPath);
+                }
                 if (value == "Tiempo Real" && _config.ShowRealtimePanel)
                 {
                     SyncRealtimeChartFromBuffer();

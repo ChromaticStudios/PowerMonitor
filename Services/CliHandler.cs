@@ -87,7 +87,7 @@ public static class CliHandler
             return true;
         }
 
-        if (first is "settings" or "setup" or "options" or "gui")
+        if (first is "settings" or "setup" or "options")
         {
             OpenSettingsGui(config);
             try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
