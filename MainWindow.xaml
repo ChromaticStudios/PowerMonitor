@@ -833,6 +833,8 @@
                                           SelectedValue="{Binding SelectedPsuEfficiency}"
                                           SelectedValuePath="Tag">
                                     <ComboBoxItem Content="Sin corrección (100% ideal)" Tag="{x:Static config:PsuEfficiency.None}"/>
+                                    <ComboBoxItem Content="Genérica típica (~75%)"       Tag="{x:Static config:PsuEfficiency.Generic}"/>
+                                    <ComboBoxItem Content="80 Plus Común / White (80%)"  Tag="{x:Static config:PsuEfficiency.PlusWhite}"/>
                                     <ComboBoxItem Content="80 Plus Bronze (~82%)"        Tag="{x:Static config:PsuEfficiency.PlusBronze}"/>
                                     <ComboBoxItem Content="80 Plus Silver (~87%)"        Tag="{x:Static config:PsuEfficiency.PlusSilver}"/>
                                     <ComboBoxItem Content="80 Plus Gold (~90%)"          Tag="{x:Static config:PsuEfficiency.PlusGold}"/>

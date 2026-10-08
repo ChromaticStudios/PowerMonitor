@@ -18,7 +18,7 @@ public enum AccuracyMode { Baja, Media, Alta, MuyAlta, UltraAlta }
 /// Eficiencia de la fuente de poder (PSU). Afecta el consumo real de la pared.
 /// La DB solo guarda consumo del sistema; el costo real incluye la ineficiencia.
 /// </summary>
-public enum PsuEfficiency { None, PlusBronze, PlusSilver, PlusGold, PlusPlatinum, PlusTitanium }
+public enum PsuEfficiency { None, Generic, PlusWhite, PlusBronze, PlusSilver, PlusGold, PlusPlatinum, PlusTitanium }
 
 public class MonitorConfig
 {
@@ -220,12 +220,14 @@ public class MonitorConfig
 
         return PsuEfficiency switch
         {
+            PsuEfficiency.Generic => 1f / 0.75f,       // Genérica típica ~75%
+            PsuEfficiency.PlusWhite => 1f / 0.80f,     // 80 Plus Común / White = 80%
             PsuEfficiency.PlusBronze => 1f / 0.82f,
             PsuEfficiency.PlusSilver => 1f / 0.87f,
             PsuEfficiency.PlusGold => 1f / 0.90f,
             PsuEfficiency.PlusPlatinum => 1f / 0.92f,
             PsuEfficiency.PlusTitanium => 1f / 0.94f,
-            _ => 1f // None = sin corrección
+            _ => 1f // None = sin corrección / 100% ideal
         };
     }
 
@@ -233,17 +235,19 @@ public class MonitorConfig
     {
         if (CustomPsuEfficiencyPercent.HasValue && CustomPsuEfficiencyPercent.Value > 0)
         {
-            return $"{CustomPsuEfficiencyPercent.Value:F1}% Personalizado (x{GetPsuFactor():F2})";
+            return $"{CustomPsuEfficiencyPercent.Value:F1}% Personalizado/Genérica (x{GetPsuFactor():F2})";
         }
 
         return PsuEfficiency switch
         {
-            PsuEfficiency.PlusBronze => "80 Plus Bronze (~82%)",
-            PsuEfficiency.PlusSilver => "80 Plus Silver (~87%)",
-            PsuEfficiency.PlusGold => "80 Plus Gold (~90%)",
-            PsuEfficiency.PlusPlatinum => "80 Plus Platinum (~92%)",
-            PsuEfficiency.PlusTitanium => "80 Plus Titanium (~94%)",
-            _ => "Genérica / Sin certificar (100%)"
+            PsuEfficiency.Generic => "Genérica típica (~75% ef. | x1.33)",
+            PsuEfficiency.PlusWhite => "80 Plus Común / White (80% | x1.25)",
+            PsuEfficiency.PlusBronze => "80 Plus Bronze (~82% | x1.22)",
+            PsuEfficiency.PlusSilver => "80 Plus Silver (~87% | x1.15)",
+            PsuEfficiency.PlusGold => "80 Plus Gold (~90% | x1.11)",
+            PsuEfficiency.PlusPlatinum => "80 Plus Platinum (~92% | x1.09)",
+            PsuEfficiency.PlusTitanium => "80 Plus Titanium (~94% | x1.06)",
+            _ => "Sin corrección / 100% ideal (x1.00)"
         };
     }
 

@@ -231,9 +231,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _config.PsuEfficiency;
         set
         {
-            if (_config.PsuEfficiency != value)
+            if (_config.PsuEfficiency != value || _config.CustomPsuEfficiencyPercent != null)
             {
                 _config.PsuEfficiency = value;
+                _config.CustomPsuEfficiencyPercent = null;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(WallWattsDisplay));
                 RefreshCost();

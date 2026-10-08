@@ -595,12 +595,38 @@ internal static class Program
             else if (arg.Equals("--psu", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 var val = Sanitize(args[++i]).ToLowerInvariant();
-                if (val.Contains("bronze")) { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                if (val.Contains("white") || val.Contains("comun") || val.Contains("común") || val.Contains("standard") || val == "80")
+                {
+                    config.PsuEfficiency = PsuEfficiency.PlusWhite;
+                    config.CustomPsuEfficiencyPercent = null;
+                    modified = true;
+                }
+                else if (val.Contains("bronze")) { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("silver")) { config.PsuEfficiency = PsuEfficiency.PlusSilver; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("gold")) { config.PsuEfficiency = PsuEfficiency.PlusGold; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("plat")) { config.PsuEfficiency = PsuEfficiency.PlusPlatinum; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("titan")) { config.PsuEfficiency = PsuEfficiency.PlusTitanium; config.CustomPsuEfficiencyPercent = null; modified = true; }
-                else if (val == "none" || val.Contains("gen") || val == "ideal" || val == "0") { config.PsuEfficiency = PsuEfficiency.None; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("gen"))
+                {
+                    var cleanGen = val.Replace("generica", "").Replace("genérica", "").Replace("generic", "").Replace(":", "").Replace("=", "").Replace("%", "").Trim();
+                    if (float.TryParse(cleanGen.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float gp) && gp >= 40 && gp <= 100)
+                    {
+                        config.PsuEfficiency = PsuEfficiency.Generic;
+                        config.CustomPsuEfficiencyPercent = gp;
+                    }
+                    else
+                    {
+                        config.PsuEfficiency = PsuEfficiency.Generic;
+                        config.CustomPsuEfficiencyPercent = null;
+                    }
+                    modified = true;
+                }
+                else if (val == "none" || val == "ideal" || val == "0" || val == "100")
+                {
+                    config.PsuEfficiency = PsuEfficiency.None;
+                    config.CustomPsuEfficiencyPercent = null;
+                    modified = true;
+                }
                 else
                 {
                     var clean = val.Replace("%", "").Replace(',', '.');
@@ -652,22 +678,40 @@ internal static class Program
 
         Console.WriteLine($"\n  Eficiencia de la fuente de poder (PSU) de ESTA PC:");
         Console.WriteLine($"  (Actual: {config.GetPsuEfficiencyDisplay()})");
-        Console.WriteLine("    [1] Genérica / Sin certificar (100% ideal / sin corrección)");
-        Console.WriteLine("    [2] 80 Plus Bronze (~82% ef.)");
-        Console.WriteLine("    [3] 80 Plus Silver (~87% ef.)");
-        Console.WriteLine("    [4] 80 Plus Gold (~90% ef.)");
-        Console.WriteLine("    [5] 80 Plus Platinum (~92% ef.)");
-        Console.WriteLine("    [6] 80 Plus Titanium (~94% ef.)");
-        Console.WriteLine("    [7] Ingresar Porcentaje Exacto Personalizado (ej. 85%, 88%, etc.)");
-        Console.Write("  Selecciona opción [1-7] (Enter para mantener): ");
+        Console.WriteLine("    [1] Sin corrección (100% ideal / sólo consumo interno)");
+        Console.WriteLine("    [2] Genérica sin certificar (ingresar porcentaje exacto, Enter para ~75% típico)");
+        Console.WriteLine("    [3] 80 Plus Común / White (80% ef.)");
+        Console.WriteLine("    [4] 80 Plus Bronze (~82% ef.)");
+        Console.WriteLine("    [5] 80 Plus Silver (~87% ef.)");
+        Console.WriteLine("    [6] 80 Plus Gold (~90% ef.)");
+        Console.WriteLine("    [7] 80 Plus Platinum (~92% ef.)");
+        Console.WriteLine("    [8] 80 Plus Titanium (~94% ef.)");
+        Console.WriteLine("    [9] Porcentaje Exacto Personalizado (Cualquier valor 40% - 100%)");
+        Console.Write("  Selecciona opción [1-9] (Enter para mantener): ");
         string? psuChoice = Console.ReadLine()?.Trim();
         if (psuChoice == "1") { config.PsuEfficiency = PsuEfficiency.None; config.CustomPsuEfficiencyPercent = null; }
-        else if (psuChoice == "2") { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; }
-        else if (psuChoice == "3") { config.PsuEfficiency = PsuEfficiency.PlusSilver; config.CustomPsuEfficiencyPercent = null; }
-        else if (psuChoice == "4") { config.PsuEfficiency = PsuEfficiency.PlusGold; config.CustomPsuEfficiencyPercent = null; }
-        else if (psuChoice == "5") { config.PsuEfficiency = PsuEfficiency.PlusPlatinum; config.CustomPsuEfficiencyPercent = null; }
-        else if (psuChoice == "6") { config.PsuEfficiency = PsuEfficiency.PlusTitanium; config.CustomPsuEfficiencyPercent = null; }
-        else if (psuChoice == "7")
+        else if (psuChoice == "2")
+        {
+            Console.Write("  Ingresa porcentaje exacto de la fuente genérica [40 - 100] (Enter para 75% típico): ");
+            string? genStr = Console.ReadLine()?.Trim().Replace("%", "").Replace(',', '.');
+            if (float.TryParse(genStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float genVal) && genVal >= 40 && genVal <= 100)
+            {
+                config.PsuEfficiency = PsuEfficiency.Generic;
+                config.CustomPsuEfficiencyPercent = genVal;
+            }
+            else
+            {
+                config.PsuEfficiency = PsuEfficiency.Generic;
+                config.CustomPsuEfficiencyPercent = null;
+            }
+        }
+        else if (psuChoice == "3") { config.PsuEfficiency = PsuEfficiency.PlusWhite; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "4") { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "5") { config.PsuEfficiency = PsuEfficiency.PlusSilver; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "6") { config.PsuEfficiency = PsuEfficiency.PlusGold; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "7") { config.PsuEfficiency = PsuEfficiency.PlusPlatinum; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "8") { config.PsuEfficiency = PsuEfficiency.PlusTitanium; config.CustomPsuEfficiencyPercent = null; }
+        else if (psuChoice == "9")
         {
             Console.Write("  Ingresa porcentaje exacto de eficiencia [40 - 100]: ");
             string? effStr = Console.ReadLine()?.Trim().Replace("%", "").Replace(',', '.');

@@ -717,12 +717,38 @@ Opciones:
             else if (arg.Equals("--psu", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 var val = SanitizeArg(args[++i]).ToLowerInvariant();
-                if (val.Contains("bronze")) { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                if (val.Contains("white") || val.Contains("comun") || val.Contains("común") || val.Contains("standard") || val == "80")
+                {
+                    config.PsuEfficiency = PsuEfficiency.PlusWhite;
+                    config.CustomPsuEfficiencyPercent = null;
+                    modified = true;
+                }
+                else if (val.Contains("bronze")) { config.PsuEfficiency = PsuEfficiency.PlusBronze; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("silver")) { config.PsuEfficiency = PsuEfficiency.PlusSilver; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("gold")) { config.PsuEfficiency = PsuEfficiency.PlusGold; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("plat")) { config.PsuEfficiency = PsuEfficiency.PlusPlatinum; config.CustomPsuEfficiencyPercent = null; modified = true; }
                 else if (val.Contains("titan")) { config.PsuEfficiency = PsuEfficiency.PlusTitanium; config.CustomPsuEfficiencyPercent = null; modified = true; }
-                else if (val == "none" || val.Contains("gen") || val == "ideal" || val == "0") { config.PsuEfficiency = PsuEfficiency.None; config.CustomPsuEfficiencyPercent = null; modified = true; }
+                else if (val.Contains("gen"))
+                {
+                    var cleanGen = val.Replace("generica", "").Replace("genérica", "").Replace("generic", "").Replace(":", "").Replace("=", "").Replace("%", "").Trim();
+                    if (float.TryParse(cleanGen.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float gp) && gp >= 40 && gp <= 100)
+                    {
+                        config.PsuEfficiency = PsuEfficiency.Generic;
+                        config.CustomPsuEfficiencyPercent = gp;
+                    }
+                    else
+                    {
+                        config.PsuEfficiency = PsuEfficiency.Generic;
+                        config.CustomPsuEfficiencyPercent = null;
+                    }
+                    modified = true;
+                }
+                else if (val == "none" || val == "ideal" || val == "0" || val == "100")
+                {
+                    config.PsuEfficiency = PsuEfficiency.None;
+                    config.CustomPsuEfficiencyPercent = null;
+                    modified = true;
+                }
                 else
                 {
                     var clean = val.Replace("%", "").Replace(',', '.');
