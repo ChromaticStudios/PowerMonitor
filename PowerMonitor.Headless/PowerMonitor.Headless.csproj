@@ -59,6 +59,5 @@
 		<Compile Include="..\Services\Enterprise\EnterpriseServer.cs" Link="Shared\Enterprise\EnterpriseServer.cs" />
 		<Compile Include="..\Services\Enterprise\EnterpriseNodeState.cs" Link="Shared\Enterprise\EnterpriseNodeState.cs" />
 		<Compile Include="..\Services\Enterprise\EnterpriseTelemetryPacket.cs" Link="Shared\Enterprise\EnterpriseTelemetryPacket.cs" />
-		<Compile Include="..\Services\RtssService.cs" Link="Shared\Services\RtssService.cs" />
 	</ItemGroup>
 </Project>
