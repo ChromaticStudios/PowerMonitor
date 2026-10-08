@@ -651,7 +651,18 @@ Ejemplos:
 
     private static void ParseHostAndPort(string val, ref string host, ref int port)
     {
+        if (string.IsNullOrWhiteSpace(val)) return;
         val = Sanitize(val);
+        if (val.StartsWith(':'))
+        {
+            if (int.TryParse(val[1..].Trim(), out int pOnly) && pOnly > 0) port = pOnly;
+            return;
+        }
+        if (int.TryParse(val, out int purePort) && purePort > 0 && purePort <= 65535)
+        {
+            port = purePort;
+            return;
+        }
         int colonIdx = val.LastIndexOf(':');
         if (colonIdx > 0 && colonIdx < val.Length - 1 && int.TryParse(val[(colonIdx + 1)..], out int p))
         {

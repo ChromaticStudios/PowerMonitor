@@ -1,0 +1,73 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="PowerMonitor Headless"
+           Manufacturer="Chromatic Studios"
+           Version="0.3.0.0"
+           UpgradeCode="5E1A8B3D-7C4F-4D2A-9A1C-8E6F5B4D3C2A"
+           Scope="perMachine"
+           InstallerVersion="500">
+    
+    <SummaryInformation Description="Instalador oficial de PowerMonitor Headless Edition desarrollado por Chromatic Studios."
+                        Manufacturer="Chromatic Studios" />
+
+    <MajorUpgrade DowngradeErrorMessage="Una versión más reciente de PowerMonitor Headless ya está instalada." />
+    
+    <MediaTemplate EmbedCab="yes" />
+    
+    <!-- Ícono oficial del producto -->
+    <Icon Id="PowerMonitorHeadlessIcon" SourceFile="..\Power-Monitor.ico" />
+    <Property Id="ARPPRODUCTICON" Value="PowerMonitorHeadlessIcon" />
+    <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
+
+    <!-- Interfaz Gráfica Oficial del Instalador WiX (WixUI) -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <!-- Estructura de directorios -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PowerMonitor Headless" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="ApplicationHeadlessShortcut" Guid="8D2E1C7B-6A3F-4B9E-8C1A-2E4F6A8B0D2E">
+        <Shortcut Id="ApplicationHeadlessStartMenuShortcut"
+                  Name="PowerMonitor Headless"
+                  Description="Consola y hub de telemetría de flota de PowerMonitor"
+                  Target="[INSTALLFOLDER]PowerMonitor.Headless.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="PowerMonitorHeadlessIcon" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\Chromatic Studios\PowerMonitor Headless"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <!-- Agregar directorio de instalación a la variable de entorno PATH -->
+    <Component Id="EnvPathHeadless" Directory="INSTALLFOLDER" Guid="4F6A8B0D-2E8C-4B9E-8C1A-3F5B7A9C1E3F">
+      <Environment Id="PATH_HEADLESS"
+                   Name="PATH"
+                   Value="[INSTALLFOLDER]"
+                   Permanent="no"
+                   Part="last"
+                   Action="set"
+                   System="yes" />
+      <CreateFolder />
+    </Component>
+
+    <!-- Archivos de la aplicación Headless pura -->
+    <ComponentGroup Id="HeadlessProductFiles" Directory="INSTALLFOLDER">
+      <Files Include="..\bin\Publish-Headless\**" />
+    </ComponentGroup>
+
+    <!-- Features -->
+    <Feature Id="MainHeadlessFeature" Title="PowerMonitor Headless" Level="1">
+      <ComponentGroupRef Id="HeadlessProductFiles" />
+      <ComponentRef Id="ApplicationHeadlessShortcut" />
+      <ComponentRef Id="EnvPathHeadless" />
+    </Feature>
+    
+  </Package>
+</Wix>

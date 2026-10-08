@@ -531,16 +531,19 @@ Modificadores:
     {
         Console.WriteLine(@"PowerMonitor Enterprise Client (0.3.0) - Agente Headless de Telemetría
 Uso:
-  powermonitor client [servidor] [opciones]
+  powermonitor client [servidor|:puerto] [opciones]
 
 Ejemplos:
   powermonitor client                          (Conecta a servidor en esta misma PC: 127.0.0.1:52400)
+  powermonitor client :52401                   (Conecta a servidor local en puerto 52401)
+  powermonitor client 52401                    (Conecta a servidor local en puerto 52401)
   powermonitor client 192.168.101.6            (Conecta a servidor en la red local LAN)
+  powermonitor client 192.168.101.6:52401      (Conecta a IP y puerto específico)
   powermonitor client 26.157.45.163            (Conecta a servidor por Radmin VPN o Tailscale)
-  powermonitor client 192.168.101.6:52400 --dept ""Render"" --tag ""PC-01""
+  powermonitor client :52400 --dept ""Render"" --tag ""PC-01""
 
 Opciones:
-  [servidor]               IP o host del servidor (opcional, por defecto: 127.0.0.1:52400)
+  [servidor|:puerto]       IP o puerto del servidor (opcional, por defecto: 127.0.0.1:52400)
   --server, -s <host>      Host o IP alternativo del servidor
   --port, -p <puerto>      Puerto del servidor si no se indicó en la IP (por defecto: 52400)
   --dept, -d <nombre>      Departamento o área (ej: 'Render', 'Oficina', 'Gaming')
@@ -585,11 +588,21 @@ Opciones:
     {
         if (string.IsNullOrWhiteSpace(val)) return;
         val = SanitizeArg(val);
-        if (val.Contains(':'))
+        if (val.StartsWith(':'))
         {
-            var parts = val.Split(':', 2);
-            if (!string.IsNullOrWhiteSpace(parts[0])) host = parts[0].Trim();
-            if (int.TryParse(parts[1].Trim(), out int p)) port = p;
+            if (int.TryParse(val[1..].Trim(), out int pOnly) && pOnly > 0) port = pOnly;
+            return;
+        }
+        if (int.TryParse(val, out int purePort) && purePort > 0 && purePort <= 65535)
+        {
+            port = purePort;
+            return;
+        }
+        int colonIdx = val.LastIndexOf(':');
+        if (colonIdx > 0 && colonIdx < val.Length - 1 && int.TryParse(val[(colonIdx + 1)..], out int p))
+        {
+            host = val[..colonIdx].Trim();
+            port = p;
         }
         else
         {
