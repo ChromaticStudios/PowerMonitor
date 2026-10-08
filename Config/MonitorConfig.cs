@@ -126,6 +126,14 @@ public class MonitorConfig
     public string EnterpriseClientTag { get; set; } = "";
     public int EnterpriseIntervalSeconds { get; set; } = 2;
 
+    // ── Proyección y Horas de Uso de Flota (0.3.0) ────────────────────────────
+    public float DailyUsageHours { get; set; } = 24f; // 24 = continuo/servidores, 8 = jornada laboral
+    public int MonthlyUsageDays { get; set; } = 30; // 30 = mes completo, 22 = días hábiles
+
+    // ── Personalización de Visualización CLI / Terminal ───────────────────────
+    public string CliServerViewMode { get; set; } = "Full"; // "Full", "Compact", "Detailed", "Minimal"
+    public bool CliShowAverages { get; set; } = true;
+
     // ── EMA persistente entre sesiones ───────────────────────────────────────
     public float SavedEmaWatts { get; set; } = 0f;
     public int SavedEmaCount { get; set; } = 0;

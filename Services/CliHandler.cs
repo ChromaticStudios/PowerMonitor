@@ -99,6 +99,22 @@ public static class CliHandler
             return true;
         }
 
+        if (first is "settings" or "setup" or "options" or "gui")
+        {
+            OpenSettingsGui(config);
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
+        if (first is "config" or "cfg" or "preferences")
+        {
+            ExecuteConfigCommand(args, config);
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
         if (first is "client" or "agent")
         {
             ExecuteEnterpriseClient(args, config);
@@ -183,8 +199,14 @@ Comandos basicos:
   close, exit              Cierra la instancia activa de PowerMonitor en segundo plano
   --help, -h               Muestra esta ayuda
 
+Configuracion y Preferencias:
+  settings, setup          Abre la interfaz visual (GUI) para configurar tarifas, horas y CLI
+  config [opciones]        Muestra o modifica la configuracion actual en config.json
+                           Ej: powermonitor config --price 120 --hours 8 --view compact
+
 Comandos Enterprise (0.3.0):
   server [puerto]          Inicia el Hub central de flota (ej: powermonitor server)
+                           Opciones de tabla: --full, --compact, --detailed, --minimal
   client [ip:puerto]       Inicia el agente headless de esta PC hacia el servidor central
                            (ej: powermonitor client 192.168.101.6)
 
@@ -535,13 +557,19 @@ Uso:
   powermonitor server [puerto] [opciones]
 
 Ejemplos:
-  powermonitor server                          (Inicia en el puerto por defecto: 52400)
-  powermonitor server 52401                    (Inicia en el puerto 52401 si el 52400 está ocupado)
-  powermonitor server --port 52401
+  powermonitor server                          (Inicia en puerto 52400)
+  powermonitor server 52401                    (Inicia en puerto alternativo 52401)
+  powermonitor server --compact                (Muestra solo Nodo, Total W y Estado)
+  powermonitor server --detailed               (Muestra Promedios y Máximos por nodo)
+  powermonitor server --minimal                (Muestra solo resumen general de flota)
 
 Opciones:
   [puerto]                 Puerto TCP a escuchar (por defecto: 52400)
   --port, -p <puerto>      Puerto TCP alternativo
+  --full, -f               Modo de tabla completo (Nodo, Depto, CPU, GPU, Total)
+  --compact, -c            Modo compacto (Nodo, Total W, Estado)
+  --detailed, -d           Modo detallado (incluye Promedios y Máximos)
+  --minimal, -m            Modo minimalista (solo resumen global en kW y por departamento)
   --help, -h               Muestra esta ayuda
 ");
     }
@@ -563,6 +591,147 @@ Opciones:
         {
             host = val.Trim();
         }
+    }
+
+    private static void OpenSettingsGui(MonitorConfig config)
+    {
+        try
+        {
+            var win = new SettingsWindow(config);
+            bool? res = win.ShowDialog();
+            if (res == true)
+            {
+                Console.WriteLine("[Settings] Configuración guardada correctamente en config.json.");
+            }
+            else
+            {
+                Console.WriteLine("[Settings] Ventana cerrada sin guardar cambios.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[Settings] Error al abrir la interfaz gráfica: {ex.Message}");
+        }
+    }
+
+    private static void ExecuteConfigCommand(string[] args, MonitorConfig config)
+    {
+        if (args.Any(a => a.Equals("--gui", StringComparison.OrdinalIgnoreCase)))
+        {
+            OpenSettingsGui(config);
+            return;
+        }
+
+        if (args.Any(a => a.Equals("--help", StringComparison.OrdinalIgnoreCase) || a.Equals("-h", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(@"PowerMonitor Config - Gestion de configuracion y tarifas
+Uso:
+  powermonitor config [opciones]
+  powermonitor settings (Abre la interfaz visual)
+
+Opciones:
+  --price <num>            Precio de la tarifa por kWh (ej: --price 120.5)
+  --currency <simbolo>     Simbolo de moneda (ej: --currency ARS, --currency USD)
+  --hours <num>            Horas de uso diario estimadas para calculo mensual (ej: --hours 8 o 24)
+  --days <num>             Dias de uso al mes para calculo mensual (ej: --days 22 o 30)
+  --view <modo>            Modo de tabla del servidor: full, compact, detailed, minimal
+  --avg <true|false>       Mostrar columnas de promedio en terminal
+  --gui                    Abre la ventana visual de configuracion
+  --help, -h               Muestra esta ayuda
+");
+            return;
+        }
+
+        bool modified = false;
+
+        for (int i = 1; i < args.Length; i++)
+        {
+            var arg = SanitizeArg(args[i]);
+            if ((arg.Equals("--price", StringComparison.OrdinalIgnoreCase) || arg.Equals("-p", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++i]).Replace(',', '.');
+                if (float.TryParse(val, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float pr))
+                {
+                    config.PricePerKwh = Math.Max(0, pr);
+                    modified = true;
+                }
+            }
+            else if ((arg.Equals("--currency", StringComparison.OrdinalIgnoreCase) || arg.Equals("-c", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                config.CurrencySymbol = SanitizeArg(args[++i]);
+                modified = true;
+            }
+            else if ((arg.Equals("--hours", StringComparison.OrdinalIgnoreCase) || arg.Equals("-h", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++i]).Replace(',', '.');
+                if (float.TryParse(val, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float hr))
+                {
+                    config.DailyUsageHours = Math.Clamp(hr, 1f, 24f);
+                    modified = true;
+                }
+            }
+            else if ((arg.Equals("--days", StringComparison.OrdinalIgnoreCase) || arg.Equals("-d", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++i]);
+                if (int.TryParse(val, out int dy))
+                {
+                    config.MonthlyUsageDays = Math.Clamp(dy, 1, 31);
+                    modified = true;
+                }
+            }
+            else if ((arg.Equals("--view", StringComparison.OrdinalIgnoreCase) || arg.Equals("-v", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++i]);
+                if (val.Equals("compact", StringComparison.OrdinalIgnoreCase)) config.CliServerViewMode = "Compact";
+                else if (val.Equals("detailed", StringComparison.OrdinalIgnoreCase)) config.CliServerViewMode = "Detailed";
+                else if (val.Equals("minimal", StringComparison.OrdinalIgnoreCase)) config.CliServerViewMode = "Minimal";
+                else config.CliServerViewMode = "Full";
+                modified = true;
+            }
+            else if (arg.Equals("--avg", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                var val = SanitizeArg(args[++i]);
+                if (bool.TryParse(val, out bool avg))
+                {
+                    config.CliShowAverages = avg;
+                    modified = true;
+                }
+            }
+        }
+
+        if (modified)
+        {
+            config.Save(AppPaths.ConfigPath);
+            Console.WriteLine("[Config] Configuración actualizada y guardada correctamente en config.json.");
+            Console.WriteLine();
+        }
+
+        PrintConfigCard(config);
+    }
+
+    private static void PrintConfigCard(MonitorConfig config)
+    {
+        string currency = string.IsNullOrWhiteSpace(config.CurrencySymbol) ? "ARS" : config.CurrencySymbol;
+        Console.WriteLine(@"==========================================================================
+  POWERMONITOR - CONFIGURACIÓN ACTUAL (config.json)
+==========================================================================");
+        Console.WriteLine($"  Tarifa Eléctrica y Horas de Uso:");
+        Console.WriteLine($"    * Precio por kWh        : ${config.PricePerKwh:F2} {currency}");
+        Console.WriteLine($"    * Horas de uso por día  : {config.DailyUsageHours:F1} horas");
+        Console.WriteLine($"    * Días de uso al mes    : {config.MonthlyUsageDays} días");
+        Console.WriteLine($"    * Eficiencia fuente PSU : {config.PsuEfficiency} (Factor: x{config.GetPsuFactor():F2})");
+        Console.WriteLine($"    * Subsidio escalonado   : {(config.UseTieredPricing ? $"Activo (Tope: {config.Tier1ThresholdKwh:F0} kWh)" : "Desactivado")}");
+        Console.WriteLine();
+        Console.WriteLine($"  Terminal CLI y Servidor Enterprise:");
+        Console.WriteLine($"    * Modo de tabla servidor: {config.CliServerViewMode}");
+        Console.WriteLine($"    * Mostrar promedios     : {(config.CliShowAverages ? "Sí" : "No")}");
+        Console.WriteLine();
+        Console.WriteLine($"  Ruta de almacenamiento:");
+        Console.WriteLine($"    {AppPaths.ConfigPath}");
+        Console.WriteLine(@"==========================================================================
+  Tip: Para abrir la interfaz visual, ejecuta: powermonitor settings
+  Tip: Para modificar valores: powermonitor config --price 120 --hours 8 --view compact
+==========================================================================");
     }
 
     private static void ExecuteEnterpriseClient(string[] args, MonitorConfig config)
@@ -694,6 +863,16 @@ Opciones:
             idx++;
         }
 
+        string viewMode = config.CliServerViewMode;
+        if (args.Any(a => a.Equals("--compact", StringComparison.OrdinalIgnoreCase) || a.Equals("-c", StringComparison.OrdinalIgnoreCase)))
+            viewMode = "Compact";
+        else if (args.Any(a => a.Equals("--detailed", StringComparison.OrdinalIgnoreCase) || a.Equals("-d", StringComparison.OrdinalIgnoreCase)))
+            viewMode = "Detailed";
+        else if (args.Any(a => a.Equals("--minimal", StringComparison.OrdinalIgnoreCase) || a.Equals("-m", StringComparison.OrdinalIgnoreCase)))
+            viewMode = "Minimal";
+        else if (args.Any(a => a.Equals("--full", StringComparison.OrdinalIgnoreCase) || a.Equals("-f", StringComparison.OrdinalIgnoreCase)))
+            viewMode = "Full";
+
         for (; idx < args.Length; idx++)
         {
             var arg = SanitizeArg(args[idx]);
@@ -729,14 +908,18 @@ Opciones:
                     float totalW = server.GetTotalFleetWatts();
                     float totalKw = server.GetTotalFleetKw();
                     int onlineCount = server.GetOnlineNodesCount();
-                    float costPerKwh = config.GetCurrentPrice();
-                    float estCostMonth = (totalW / 1000f * 24f * 30f) * costPerKwh;
+
+                    float hoursMonth = config.DailyUsageHours * config.MonthlyUsageDays;
+                    float estKwhMonth = (totalW / 1000f) * hoursMonth;
+                    float estCostMonth = config.CalculateMonthlyCost(estKwhMonth);
+                    string currency = string.IsNullOrWhiteSpace(config.CurrencySymbol) ? "ARS" : config.CurrencySymbol;
 
                     try { Console.Clear(); } catch { }
 
                     Console.WriteLine("==========================================================================");
                     Console.WriteLine($"  POWERMONITOR ENTERPRISE SERVER - HUB DE FLOTA [Puerto: {port}]");
-                    Console.WriteLine($"  PCs Conectadas: {onlineCount}/{nodes.Count} activas | Flota: {totalKw:F2} kW | Costo Est: ${estCostMonth:N0} ARS/mes");
+                    Console.WriteLine($"  PCs Conectadas: {onlineCount}/{nodes.Count} activas | Flota: {totalKw:F2} kW | Costo Est: ${estCostMonth:N0} {currency}/mes");
+                    Console.WriteLine($"  (Cálculo: {config.DailyUsageHours:F0}h/d x {config.MonthlyUsageDays}d/m @ ${config.GetCurrentPrice():F2} {currency}/kWh | Modo: {viewMode})");
                     Console.WriteLine("==========================================================================");
 
                     if (nodes.Count == 0)
@@ -764,7 +947,61 @@ Opciones:
                         Console.WriteLine("    o desactiva 'AP Isolation' en el panel de tu router Wi-Fi.");
                         Console.WriteLine("==========================================================================");
                     }
-                    else
+                    else if (viewMode.Equals("Minimal", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Console.WriteLine("  DESGLOSE DE CONSUMO POR DEPARTAMENTO:");
+                        Console.WriteLine("  ------------------------------------------------------------------");
+                        var depts = server.GetWattsByDepartment();
+                        if (depts.Count == 0)
+                        {
+                            Console.WriteLine("  (No hay departamentos activos)");
+                        }
+                        else
+                        {
+                            foreach (var kvp in depts.OrderByDescending(x => x.Value))
+                            {
+                                Console.WriteLine($"  * {kvp.Key,-20}: {kvp.Value,7:F1} W  ({kvp.Value / 1000f:F3} kW)");
+                            }
+                        }
+                        Console.WriteLine("==========================================================================");
+                    }
+                    else if (viewMode.Equals("Compact", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}", "NODO", "TOTAL (W)", "ESTADO"));
+                        Console.WriteLine("--------------------------------------------------------------------------");
+                        foreach (var n in nodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts))
+                        {
+                            string status = n.IsOnline ? "ONLINE" : "OFFLINE";
+                            Console.WriteLine(string.Format("{0,-34} {1,14}  {2,-10}",
+                                Truncate(n.Id, 34),
+                                $"{n.LatestPacket.TotalWatts:F1} W",
+                                status));
+                        }
+                        Console.WriteLine("==========================================================================");
+                    }
+                    else if (viewMode.Equals("Detailed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "ACTUAL", "PROM (W)", "MAX (W)", "ESTADO"));
+                        Console.WriteLine("-----------------------------------------------------------------------------------------");
+                        foreach (var n in nodes.OrderByDescending(x => x.IsOnline).ThenByDescending(x => x.LatestPacket.TotalWatts))
+                        {
+                            var p = n.LatestPacket;
+                            string cpu = p.CpuWatts.HasValue ? $"{p.CpuWatts.Value:F1} W" : "N/D";
+                            string gpu = p.GpuWatts.HasValue ? $"{p.GpuWatts.Value:F1} W" : "N/D";
+                            string status = n.IsOnline ? "ONLINE" : "OFFLINE";
+                            Console.WriteLine(string.Format("{0,-15} {1,-10} {2,8} {3,8} {4,10} {5,10} {6,9}  {7,-7}",
+                                Truncate(n.Id, 15),
+                                Truncate(p.Department, 10),
+                                cpu,
+                                gpu,
+                                $"{p.TotalWatts:F1} W",
+                                $"{n.AverageWatts:F1} W",
+                                $"{n.MaxWatts:F1} W",
+                                status));
+                        }
+                        Console.WriteLine("=========================================================================================");
+                    }
+                    else // Full
                     {
                         Console.WriteLine(string.Format("{0,-18} {1,-14} {2,10} {3,10} {4,10}  {5,-10}", "NODO", "DEPTO", "CPU (W)", "GPU (W)", "TOTAL (W)", "ESTADO"));
                         Console.WriteLine("--------------------------------------------------------------------------");

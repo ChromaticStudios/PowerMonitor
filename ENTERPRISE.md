@@ -141,6 +141,10 @@ powermonitor server [puerto] [opciones]
 |---|---|---|
 | `[puerto]` | Puerto TCP a escuchar (por defecto `52400`). | `powermonitor server 52400` |
 | `--port, -p` | Especificar puerto de forma explícita. | `powermonitor server --port 52401` |
+| `--full, -f` | Modo de tabla completo (Nodo, Depto, CPU, GPU, Total). | `powermonitor server --full` |
+| `--compact, -c` | Modo compacto (solo Nodo, Total W y Estado). | `powermonitor server --compact` |
+| `--detailed, -d`| Modo detallado con Promedios y Máximos acumulados. | `powermonitor server --detailed` |
+| `--minimal, -m` | Modo minimalista (solo resumen global en kW y por departamento). | `powermonitor server --minimal` |
 | `--help, -h` | Muestra la ayuda interactiva del servidor. | `powermonitor server --help` |
 
 ### Cliente (`powermonitor client`)
@@ -156,3 +160,14 @@ powermonitor client [servidor] [opciones]
 | `--tag, -t` | Etiqueta o nombre del nodo (por defecto: nombre de la PC). | `--tag "WORKSTATION-01"` |
 | `--interval, -i` | Intervalo de envío de telemetría en segundos (por defecto `2s`). | `--interval 3` |
 | `--help, -h` | Muestra la ayuda interactiva del cliente. | `powermonitor client --help` |
+
+### Configuración y Preferencias (`powermonitor settings` / `config`)
+```cmd
+powermonitor settings                  :: Abre la interfaz visual gráfica (GUI)
+powermonitor config                    :: Muestra la configuración actual en la terminal
+powermonitor config --price 120        :: Modifica el precio por kWh
+powermonitor config --hours 8          :: Modifica horas de uso estimadas (ej. 8h oficina, 24h servidor)
+powermonitor config --days 22          :: Modifica días de uso al mes (ej. 22 días hábiles)
+powermonitor config --view compact     :: Cambia la vista por defecto de la terminal
+```
+
