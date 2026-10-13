@@ -1272,13 +1272,35 @@
                                Foreground="{StaticResource TxtMuted}"
                                FontSize="11" Margin="0,8,0,16"/>
 
+                    <!-- ACTUALIZACIÓN Y MANTENIMIENTO DEL SISTEMA -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="ACTUALIZACIÓN Y MANTENIMIENTO DEL SOFTWARE"
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,12"/>
+                            <TextBlock Text="Mantené PowerMonitor al día con nuevas versiones o administrá la instalación del sistema."
+                                       Foreground="{StaticResource TxtMuted}" FontSize="11" Margin="0,0,0,12"/>
+                            <WrapPanel>
+                                <Button Content="🚀 Actualizar desde Instalador MSI..."
+                                        Style="{StaticResource ActionBtn}"
+                                        Command="{Binding CheckUpdateCommand}"
+                                        Margin="0,0,8,6" Padding="12,6"/>
+                                <Button Content="🗑️ Desinstalar PowerMonitor..."
+                                        Background="#3d1418" Foreground="#ff7b72" BorderBrush="#f85149"
+                                        BorderThickness="1"
+                                        Style="{StaticResource ActionBtn}"
+                                        Command="{Binding LaunchUninstallerCommand}"
+                                        Margin="0,0,8,6" Padding="12,6"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- CHROMATIC STUDIOS BRANDING CARD -->
                     <Border Style="{StaticResource Card}" Margin="0,10,0,24">
                         <StackPanel HorizontalAlignment="Center" Margin="16,14">
                             <Image Source="/Assets/Chromatic-Studios-Transparent.png"
                                    Height="90" MaxWidth="300" Stretch="Uniform"
                                    RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,12"/>
-                            <TextBlock Text="PowerMonitor v0.2.0 Beta — Edición Comunitaria"
+                            <TextBlock Text="PowerMonitor v0.3.0 Release — Edición Oficial"
                                        FontSize="12" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TxtPrimary}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Desarrollado por Gael Graff, CEO - Chromatic Studios"

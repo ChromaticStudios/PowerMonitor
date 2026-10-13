@@ -69,13 +69,15 @@ internal static class Program
                 ExecuteConfig(args, config);
                 break;
 
-            case "rtss":
-            case "osd":
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine("[INFO] La integración con RTSS / OSD es una función de gaming exclusiva de la edición Desktop (PowerMonitor.exe).");
-                Console.WriteLine("PowerMonitor Headless es una edición empresarial optimizada para flotas y servidores con 0 dependencias de gráficos o juegos.");
-                Console.WriteLine("Para utilizar RTSS, ejecutá 'powermonitor rtss' o abrí la aplicación Desktop de PowerMonitor.");
-                Console.ResetColor();
+            case "update":
+            case "upgrade":
+            case "actualizar":
+                ExecuteUpdate(args);
+                break;
+
+            case "uninstall":
+            case "desinstalar":
+                ExecuteUninstall(args);
                 break;
 
             case "help":
@@ -790,6 +792,8 @@ Comandos principales:
   live                         Transmite métricas locales de CPU/GPU/Watts en consola
   obtain                       Muestra una sola lectura de consumo y finaliza
   config [opciones]            Ver o modificar tarifas, horas y modos de visualización
+  update [ruta_msi]            Aplica una actualización silenciosa desde paquete .msi
+  uninstall [--purge-data]     Desinstala PowerMonitor Headless con opción de purgar datos
   --silent, --daemon           Ejecuta en segundo plano invisible (libera la terminal)
 
 Ejemplos:
@@ -797,6 +801,8 @@ Ejemplos:
   PowerMonitor.Headless.exe server --compact
   PowerMonitor.Headless.exe server --detailed
   PowerMonitor.Headless.exe config --price 120 --hours 8
+  PowerMonitor.Headless.exe update PowerMonitor-0.3.0-Headless-Setup.msi
+  PowerMonitor.Headless.exe uninstall --purge-data
 ");
     }
 
@@ -826,6 +832,92 @@ Ejemplos:
         else
         {
             host = val.Trim();
+        }
+    }
+
+    private static void ExecuteUpdate(string[] args)
+    {
+        string? msiPath = args.Length > 1 ? args[1] : null;
+
+        if (string.IsNullOrEmpty(msiPath) || !File.Exists(msiPath))
+        {
+            string[] searchDirs = [Directory.GetCurrentDirectory(), AppDomain.CurrentDomain.BaseDirectory, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "installer")];
+            foreach (var dir in searchDirs)
+            {
+                if (Directory.Exists(dir))
+                {
+                    var msi = Directory.GetFiles(dir, "PowerMonitor*Headless*.msi", SearchOption.TopDirectoryOnly)
+                                       .Concat(Directory.GetFiles(dir, "PowerMonitor*.msi", SearchOption.TopDirectoryOnly))
+                                       .OrderByDescending(f => File.GetLastWriteTime(f))
+                                       .FirstOrDefault();
+                    if (msi != null)
+                    {
+                        msiPath = msi;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (string.IsNullOrEmpty(msiPath) || !File.Exists(msiPath))
+        {
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.WriteLine("[UPDATE] No se encontró ningún archivo .msi de actualización automáticamente.");
+            Console.ResetColor();
+            Console.WriteLine("Uso: powermonitor-headless update <ruta_al_archivo_msi>");
+            return;
+        }
+
+        Console.ForegroundColor = ConsoleColor.Cyan;
+        Console.WriteLine($"[UPDATE] Iniciando actualización silenciosa desde: {Path.GetFileName(msiPath)}");
+        Console.ResetColor();
+
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                Arguments = $"/i \"{Path.GetFullPath(msiPath)}\" /qb",
+                UseShellExecute = true
+            };
+            System.Diagnostics.Process.Start(psi);
+            Console.WriteLine("[UPDATE] Instalador lanzado. Cerrando sesión actual...");
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"[UPDATE] Error al iniciar la actualización: {ex.Message}");
+            Console.ResetColor();
+        }
+    }
+
+    private static void ExecuteUninstall(string[] args)
+    {
+        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        string uninstallerPath = Path.Combine(baseDir, "Uninstall.exe");
+
+        if (File.Exists(uninstallerPath))
+        {
+            string extraArgs = string.Join(" ", args.Skip(1));
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = uninstallerPath,
+                Arguments = extraArgs,
+                UseShellExecute = true
+            };
+            System.Diagnostics.Process.Start(psi);
+        }
+        else
+        {
+            Console.WriteLine("[UNINSTALL] Ejecutando desinstalación de PowerMonitor Headless...");
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                Arguments = "/x {5E1A8B3D-7C4F-4D2A-9A1C-8E6F5B4D3C2A}",
+                UseShellExecute = true
+            };
+            System.Diagnostics.Process.Start(psi);
         }
     }
 }

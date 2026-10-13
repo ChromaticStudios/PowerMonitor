@@ -1,5 +1,6 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="PowerMonitor"
            Manufacturer="Chromatic Studios"
            Version="0.3.0.0"
@@ -10,18 +11,55 @@
     <SummaryInformation Description="Instalador oficial de PowerMonitor desarrollado por Chromatic Studios."
                         Manufacturer="Chromatic Studios" />
 
-    <MajorUpgrade DowngradeErrorMessage="Una versión más reciente de PowerMonitor ya está instalada." />
+    <!-- Actualizaciones fluidas sin fricción: desinstala versión previa antes de copiar archivos nuevos y permite misma versión -->
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Una versión más reciente de PowerMonitor ya está instalada." />
     
     <MediaTemplate EmbedCab="yes" />
     
+    <!-- Cierre automático de procesos en ejecución para actualización limpia sin errores de 'Files in Use' -->
+    <util:CloseApplication Id="ClosePowerMonitor"
+                           Target="PowerMonitor.exe"
+                           CloseMessage="yes"
+                           RebootPrompt="no"
+                           PromptToContinue="no"
+                           Timeout="5" />
+    <util:CloseApplication Id="ClosePowerMonitorHeadless"
+                           Target="PowerMonitor.Headless.exe"
+                           CloseMessage="yes"
+                           RebootPrompt="no"
+                           PromptToContinue="no"
+                           Timeout="5" />
+
     <!-- Ícono del producto en Agregar o Quitar Programas y accesos directos -->
     <Icon Id="PowerMonitorIcon" SourceFile="..\Power-Monitor.ico" />
     <Property Id="ARPPRODUCTICON" Value="PowerMonitorIcon" />
     <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
 
+    <!-- Opción de Iniciar PowerMonitor al finalizar la instalación -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Iniciar PowerMonitor al finalizar la instalación" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <!-- CustomAction para ejecutar la aplicación al salir -->
+    <CustomAction Id="LaunchApplication"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="[INSTALLFOLDER]PowerMonitor.exe"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="asyncNoWait" />
+
     <!-- Interfaz Gráfica Oficial del Instalador WiX (WixUI) -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <UI>
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
 
     <!-- Estructura de directorios -->
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -34,6 +72,12 @@
                   Name="PowerMonitor"
                   Description="Monitoreo de hardware y consumo eléctrico en tiempo real"
                   Target="[INSTALLFOLDER]PowerMonitor.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="PowerMonitorIcon" />
+        <Shortcut Id="UninstallShortcut"
+                  Name="Desinstalar PowerMonitor"
+                  Description="Desinstala PowerMonitor y limpia datos residuales del sistema"
+                  Target="[INSTALLFOLDER]Uninstall.exe"
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="PowerMonitorIcon" />
         <RegistryValue Root="HKLM"
@@ -57,7 +101,7 @@
       <CreateFolder />
     </Component>
 
-    <!-- Archivos de la aplicación Desktop -->
+    <!-- Archivos de la aplicación Desktop (incluye PowerMonitor.exe y Uninstall.exe) -->
     <ComponentGroup Id="ProductFiles" Directory="INSTALLFOLDER">
       <Files Include="..\publish\gui\**" />
     </ComponentGroup>

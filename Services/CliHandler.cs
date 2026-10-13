@@ -140,6 +140,22 @@ public static class CliHandler
             return true;
         }
 
+        if (first is "update" or "upgrade" or "actualizar")
+        {
+            ExecuteUpdateCommand(args);
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
+        if (first is "uninstall" or "desinstalar")
+        {
+            ExecuteUninstallCommand(args);
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
         if (first is "obtain" or "get" or "status" or "read" or "w" or "dump")
         {
             // Soporte para: powermonitor obtain realtime / live
@@ -225,6 +241,8 @@ Configuracion y Preferencias:
   settings, setup          Abre la interfaz visual (GUI) para configurar tarifas, horas y CLI
   config [opciones]        Muestra o modifica la configuracion actual en config.json
                            Ej: powermonitor config --price 120 --hours 8 --view compact
+  update [ruta_msi]        Aplica una actualizacion silenciosa o interactiva desde .msi
+  uninstall [--purge-data] Abre el desinstalador o desinstala silenciosamente con purga de datos
 
 Comandos Enterprise (0.3.0):
   server [puerto]          Inicia el Hub central de flota (ej: powermonitor server)
@@ -1334,4 +1352,90 @@ Opciones:
 
     private static string Truncate(string val, int max) =>
         string.IsNullOrEmpty(val) ? "" : val.Length <= max ? val : val[..(max - 3)] + "...";
+
+    private static void ExecuteUpdateCommand(string[] args)
+    {
+        string? msiPath = args.Length > 1 ? args[1] : null;
+
+        if (string.IsNullOrEmpty(msiPath) || !File.Exists(msiPath))
+        {
+            string[] searchDirs = [Directory.GetCurrentDirectory(), AppDomain.CurrentDomain.BaseDirectory, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "installer")];
+            foreach (var dir in searchDirs)
+            {
+                if (Directory.Exists(dir))
+                {
+                    var msi = Directory.GetFiles(dir, "PowerMonitor*.msi", SearchOption.TopDirectoryOnly)
+                                       .OrderByDescending(f => File.GetLastWriteTime(f))
+                                       .FirstOrDefault();
+                    if (msi != null)
+                    {
+                        msiPath = msi;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (string.IsNullOrEmpty(msiPath) || !File.Exists(msiPath))
+        {
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.WriteLine("[UPDATE] No se encontró ningún archivo de actualización .msi automáticamente.");
+            Console.ResetColor();
+            Console.WriteLine("Uso: powermonitor update <ruta_al_archivo_msi>");
+            Console.WriteLine("Ejemplo: powermonitor update C:\\Descargas\\PowerMonitor-0.3.0-Setup.msi");
+            return;
+        }
+
+        Console.ForegroundColor = ConsoleColor.Cyan;
+        Console.WriteLine($"[UPDATE] Iniciando actualización desde: {Path.GetFileName(msiPath)}");
+        Console.WriteLine("El instalador actualizará PowerMonitor cerrando procesos en ejecución de forma segura...");
+        Console.ResetColor();
+
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                Arguments = $"/i \"{Path.GetFullPath(msiPath)}\" /qb",
+                UseShellExecute = true
+            };
+            System.Diagnostics.Process.Start(psi);
+            Console.WriteLine("[UPDATE] Instalador lanzado. Cerrando sesión actual...");
+        }
+        catch (Exception ex)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"[UPDATE] Error al iniciar la actualización: {ex.Message}");
+            Console.ResetColor();
+        }
+    }
+
+    private static void ExecuteUninstallCommand(string[] args)
+    {
+        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        string uninstallerPath = Path.Combine(baseDir, "Uninstall.exe");
+
+        if (File.Exists(uninstallerPath))
+        {
+            string extraArgs = string.Join(" ", args.Skip(1));
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = uninstallerPath,
+                Arguments = extraArgs,
+                UseShellExecute = true
+            };
+            System.Diagnostics.Process.Start(psi);
+        }
+        else
+        {
+            Console.WriteLine("[UNINSTALL] Iniciando desinstalación del sistema...");
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                Arguments = "/x {4F2A6D3E-9B8C-4E1A-8F5D-7B2C3D4E5F6A}",
+                UseShellExecute = true
+            };
+            System.Diagnostics.Process.Start(psi);
+        }
+    }
 }

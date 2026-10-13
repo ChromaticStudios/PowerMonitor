@@ -1,5 +1,6 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="PowerMonitor Headless"
            Manufacturer="Chromatic Studios"
            Version="0.3.0.0"
@@ -10,18 +11,49 @@
     <SummaryInformation Description="Instalador oficial de PowerMonitor Headless Edition desarrollado por Chromatic Studios."
                         Manufacturer="Chromatic Studios" />
 
-    <MajorUpgrade DowngradeErrorMessage="Una versión más reciente de PowerMonitor Headless ya está instalada." />
+    <!-- Actualizaciones fluidas sin fricción -->
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Una versión más reciente de PowerMonitor Headless ya está instalada." />
     
     <MediaTemplate EmbedCab="yes" />
     
+    <!-- Cierre automático de procesos en ejecución -->
+    <util:CloseApplication Id="ClosePowerMonitorHeadless"
+                           Target="PowerMonitor.Headless.exe"
+                           CloseMessage="yes"
+                           RebootPrompt="no"
+                           PromptToContinue="no"
+                           Timeout="5" />
+
     <!-- Ícono oficial del producto -->
     <Icon Id="PowerMonitorHeadlessIcon" SourceFile="..\Power-Monitor.ico" />
     <Property Id="ARPPRODUCTICON" Value="PowerMonitorHeadlessIcon" />
     <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
 
+    <!-- Opción de Iniciar PowerMonitor Headless al finalizar la instalación -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Abrir consola PowerMonitor Headless al finalizar" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <!-- CustomAction para ejecutar la consola al salir -->
+    <CustomAction Id="LaunchHeadlessApplication"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="[INSTALLFOLDER]PowerMonitor.Headless.exe"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="asyncNoWait" />
+
     <!-- Interfaz Gráfica Oficial del Instalador WiX (WixUI) -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <UI>
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchHeadlessApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
 
     <!-- Estructura de directorios -->
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -34,6 +66,12 @@
                   Name="PowerMonitor Headless"
                   Description="Consola y hub de telemetría de flota de PowerMonitor"
                   Target="[INSTALLFOLDER]PowerMonitor.Headless.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="PowerMonitorHeadlessIcon" />
+        <Shortcut Id="UninstallHeadlessShortcut"
+                  Name="Desinstalar PowerMonitor Headless"
+                  Description="Desinstala PowerMonitor Headless del equipo"
+                  Target="[INSTALLFOLDER]Uninstall.exe"
                   WorkingDirectory="INSTALLFOLDER"
                   Icon="PowerMonitorHeadlessIcon" />
         <RegistryValue Root="HKLM"

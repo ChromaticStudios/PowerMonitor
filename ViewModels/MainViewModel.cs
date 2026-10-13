@@ -900,6 +900,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand CopyCurrentWattsCommand { get; private set; } = null!;
     public RelayCommand TestRtssCommand { get; private set; } = null!;
     public RelayCommand ClearRtssCommand { get; private set; } = null!;
+    public RelayCommand CheckUpdateCommand { get; private set; } = null!;
+    public RelayCommand LaunchUninstallerCommand { get; private set; } = null!;
 
     private bool _isGamingDetected = false;
 
@@ -968,6 +970,84 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         TestRtssCommand = new RelayCommand(() => TriggerRtssUpdate(force: true));
         ClearRtssCommand = new RelayCommand(() => _rtss.ClearOsd());
+
+        CheckUpdateCommand = new RelayCommand(() =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Instalador Windows Installer (*.msi)|*.msi|Todos los archivos (*.*)|*.*",
+                Title = "Seleccionar paquete de actualización de PowerMonitor (.msi)"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                var res = System.Windows.MessageBox.Show(
+                    $"¿Deseas instalar la actualización desde:\n\n{dlg.FileName}\n\nPowerMonitor se cerrará para aplicar la actualización y se reiniciará automáticamente al finalizar.",
+                    "Actualizar PowerMonitor",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Question);
+
+                if (res == System.Windows.MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        var psi = new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = "msiexec.exe",
+                            Arguments = $"/i \"{dlg.FileName}\" /qb",
+                            UseShellExecute = true
+                        };
+                        System.Diagnostics.Process.Start(psi);
+                        System.Windows.Application.Current.Shutdown();
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Windows.MessageBox.Show($"Error al ejecutar la actualización: {ex.Message}", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                    }
+                }
+            }
+        });
+
+        LaunchUninstallerCommand = new RelayCommand(() =>
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string uninstallerPath = System.IO.Path.Combine(baseDir, "Uninstall.exe");
+            if (System.IO.File.Exists(uninstallerPath))
+            {
+                try
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = uninstallerPath,
+                        UseShellExecute = true
+                    };
+                    System.Diagnostics.Process.Start(psi);
+                }
+                catch { }
+            }
+            else
+            {
+                var res = System.Windows.MessageBox.Show(
+                    "¿Deseas desinstalar PowerMonitor de esta computadora?",
+                    "Desinstalar PowerMonitor",
+                    System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Warning);
+                if (res == System.Windows.MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        var psi = new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = "msiexec.exe",
+                            Arguments = "/x {4F2A6D3E-9B8C-4E1A-8F5D-7B2C3D4E5F6A}",
+                            UseShellExecute = true
+                        };
+                        System.Diagnostics.Process.Start(psi);
+                        System.Windows.Application.Current.Shutdown();
+                    }
+                    catch { }
+                }
+            }
+        });
     }
 
     // ═════════════════════════════════════════════════════════════════════════

@@ -55,10 +55,14 @@
 		<Deterministic>true</Deterministic>
 	</PropertyGroup>
 
-	<!-- Excluir el subproyecto Headless de la compilación de la app principal -->
+	<!-- Excluir subproyectos de la compilación de la app principal -->
 	<ItemGroup>
 		<Compile Remove="PowerMonitor.Headless\**" />
 		<None Remove="PowerMonitor.Headless\**" />
+		<Compile Remove="PowerMonitor.Uninstaller\**" />
+		<None Remove="PowerMonitor.Uninstaller\**" />
+		<Page Remove="PowerMonitor.Uninstaller\**" />
+		<ApplicationDefinition Remove="PowerMonitor.Uninstaller\**" />
 	</ItemGroup>
 
 	<ItemGroup>
