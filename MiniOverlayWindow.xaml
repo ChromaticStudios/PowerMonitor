@@ -11,6 +11,10 @@
         Topmost="True"
         ShowInTaskbar="False"
         ResizeMode="NoResize"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         MouseDown="Window_MouseDown">
 
     <Border x:Name="OverlayBorder"
@@ -19,9 +23,7 @@
             BorderThickness="1"
             CornerRadius="8"
             Padding="10,0">
-        <Border.Effect>
-            <DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="0" Opacity="0.6"/>
-        </Border.Effect>
+        
 
         <Grid VerticalAlignment="Center">
             <Grid.ColumnDefinitions>

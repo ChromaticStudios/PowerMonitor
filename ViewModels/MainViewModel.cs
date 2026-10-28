@@ -597,6 +597,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_config.RtssVerticalLayout != value)
             {
                 _config.RtssVerticalLayout = value;
+                if (!_config.RtssOsdEnabled)
+                {
+                    _config.RtssOsdEnabled = true;
+                    OnPropertyChanged(nameof(RtssOsdEnabled));
+                }
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(RtssHorizontalLayout));
                 _config.Save(_configPath);
@@ -624,6 +629,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_config.RtssShowTotalWatts != value)
             {
                 _config.RtssShowTotalWatts = value;
+                if (value && !_config.RtssOsdEnabled)
+                {
+                    _config.RtssOsdEnabled = true;
+                    OnPropertyChanged(nameof(RtssOsdEnabled));
+                }
                 OnPropertyChanged();
                 _config.Save(_configPath);
                 TriggerRtssUpdate();
@@ -640,6 +650,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_config.RtssShowGpu != value)
             {
                 _config.RtssShowGpu = value;
+                if (value && !_config.RtssOsdEnabled)
+                {
+                    _config.RtssOsdEnabled = true;
+                    OnPropertyChanged(nameof(RtssOsdEnabled));
+                }
                 OnPropertyChanged();
                 _config.Save(_configPath);
                 TriggerRtssUpdate();
@@ -656,6 +671,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_config.RtssShowCpu != value)
             {
                 _config.RtssShowCpu = value;
+                if (value && !_config.RtssOsdEnabled)
+                {
+                    _config.RtssOsdEnabled = true;
+                    OnPropertyChanged(nameof(RtssOsdEnabled));
+                }
                 OnPropertyChanged();
                 _config.Save(_configPath);
                 TriggerRtssUpdate();
@@ -672,6 +692,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_config.RtssShowTemperatures != value)
             {
                 _config.RtssShowTemperatures = value;
+                if (value && !_config.RtssOsdEnabled)
+                {
+                    _config.RtssOsdEnabled = true;
+                    OnPropertyChanged(nameof(RtssOsdEnabled));
+                }
                 OnPropertyChanged();
                 _config.Save(_configPath);
                 TriggerRtssUpdate();
@@ -688,6 +713,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_config.RtssShowBasal != value)
             {
                 _config.RtssShowBasal = value;
+                if (value && !_config.RtssOsdEnabled)
+                {
+                    _config.RtssOsdEnabled = true;
+                    OnPropertyChanged(nameof(RtssOsdEnabled));
+                }
                 OnPropertyChanged();
                 _config.Save(_configPath);
                 TriggerRtssUpdate();
@@ -704,6 +734,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_config.ShowFpsInOsd != value)
             {
                 _config.ShowFpsInOsd = value;
+                if (value && !_config.RtssOsdEnabled)
+                {
+                    _config.RtssOsdEnabled = true;
+                    OnPropertyChanged(nameof(RtssOsdEnabled));
+                }
                 OnPropertyChanged();
                 _config.Save(_configPath);
                 TriggerRtssUpdate();
@@ -968,7 +1003,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             catch { }
         });
 
-        TestRtssCommand = new RelayCommand(() => TriggerRtssUpdate(force: true));
+        TestRtssCommand = new RelayCommand(() =>
+        {
+            if (!_config.RtssOsdEnabled)
+            {
+                RtssOsdEnabled = true;
+            }
+            TriggerRtssUpdate(force: true);
+        });
         ClearRtssCommand = new RelayCommand(() => _rtss.ClearOsd());
 
         CheckUpdateCommand = new RelayCommand(() =>

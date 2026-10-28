@@ -95,7 +95,7 @@ public class MonitorConfig
     public bool SelfMonitorEnabled { get; set; } = false;
 
     // ── UI ───────────────────────────────────────────────────────────────────
-    public bool LowResourceMode { get; set; } = false;
+    public bool LowResourceMode { get; set; } = true;
     public bool AlwaysOnTop { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
     public bool ShowRealtimePanel { get; set; } = true;
