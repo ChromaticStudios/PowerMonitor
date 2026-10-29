@@ -99,12 +99,18 @@ public partial class App : System.Windows.Application
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                // El usuario canceló la elevación en el cuadro de UAC
-                System.Windows.MessageBox.Show(
-                    "PowerMonitor requiere privilegios de Administrador para comunicarse con el controlador a nivel de kernel (WinRing0) y leer los sensores de consumo de hardware (Intel RAPL, AMD SMU, GPU y placa madre).\n\nSin permisos de administrador, Windows bloquea el acceso a estos registros por seguridad.",
-                    "PowerMonitor - Permisos de Administrador Requeridos",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                bool isSilentStartup = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase) 
+                                                    || a.Equals("-t", StringComparison.OrdinalIgnoreCase)
+                                                    || a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+                if (!isSilentStartup)
+                {
+                    // El usuario canceló la elevación en el cuadro de UAC al abrir manualmente
+                    System.Windows.MessageBox.Show(
+                        "PowerMonitor requiere privilegios de Administrador para comunicarse con el controlador a nivel de kernel (WinRing0) y leer los sensores de consumo de hardware (Intel RAPL, AMD SMU, GPU y placa madre).\n\nSin permisos de administrador, Windows bloquea el acceso a estos registros por seguridad.",
+                        "PowerMonitor - Permisos de Administrador Requeridos",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
             }
             catch { }
             Shutdown(0);

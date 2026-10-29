@@ -545,8 +545,19 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool LowResourceMode
     {
         get => _config.LowResourceMode;
-        set { _config.LowResourceMode = value; OnPropertyChanged(); _config.Save(_configPath); }
+        set
+        {
+            if (_config.LowResourceMode != value)
+            {
+                _config.LowResourceMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ChartAnimationSpeed));
+                _config.Save(_configPath);
+            }
+        }
     }
+
+    public TimeSpan ChartAnimationSpeed => LowResourceMode ? TimeSpan.Zero : TimeSpan.FromMilliseconds(500);
 
     public bool AlwaysOnTop
     {

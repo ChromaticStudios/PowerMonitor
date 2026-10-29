@@ -76,10 +76,47 @@
             <Setter Property="Padding"         Value="14,12"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="Effect"          Value="{x:Null}"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <TranslateTransform Y="0"/>
+                </Setter.Value>
+            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="BorderBrush" Value="{DynamicResource AccBlue}"/>
                 </Trigger>
+                <!-- Animación de elevación en hover cuando LowResourceMode está desactivado (OFF) -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True"/>
+                        <Condition Binding="{Binding LowResourceMode}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                 To="-2.5" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut"/>
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                 To="0" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut"/>
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -136,15 +173,22 @@
             </Setter>
         </Style>
 
-        <!-- Boton accion -->
+        <!-- Boton accion con micro interacción -->
         <Style x:Key="ActionBtn" TargetType="Button">
-            <Setter Property="Background"      Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground"      Value="{StaticResource TxtPrimary}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource BgBorder}"/>
+            <Setter Property="Background"      Value="{DynamicResource BgCard}"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TxtPrimary}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource BgBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding"         Value="14,6"/>
             <Setter Property="FontSize"        Value="12"/>
             <Setter Property="Cursor"          Value="Hand"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <ScaleTransform ScaleX="1" ScaleY="1"/>
+                </Setter.Value>
+            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -160,19 +204,33 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background"
-                                        Value="{StaticResource BgHover}"/>
+                                        Value="{DynamicResource BgHover}"/>
                                 <Setter TargetName="b" Property="BorderBrush"
-                                        Value="{StaticResource AccBlue}"/>
+                                        Value="{DynamicResource AccBlue}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="#0D1117"/>
                                 <Setter TargetName="b" Property="BorderBrush"
-                                        Value="{StaticResource AccBlue}"/>
+                                        Value="{DynamicResource AccBlue}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <!-- Feedback táctil en clic solo cuando LowResourceMode es False -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsPressed}" Value="True"/>
+                        <Condition Binding="{Binding LowResourceMode}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="RenderTransform">
+                        <Setter.Value>
+                            <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
+                        </Setter.Value>
+                    </Setter>
+                </MultiDataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Title bar buttons -->
@@ -381,7 +439,10 @@
             <!-- Indicador de estado -->
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Ellipse Width="7" Height="7" Margin="0,0,6,0">
+                <Ellipse x:Name="LiveStatusDot" Width="7" Height="7" Margin="0,0,6,0" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform>
+                        <ScaleTransform ScaleX="1" ScaleY="1"/>
+                    </Ellipse.RenderTransform>
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
                             <Setter Property="Fill" Value="{DynamicResource AccGreen}"/>
@@ -389,6 +450,40 @@
                                 <DataTrigger Binding="{Binding IsSuspended}" Value="True">
                                     <Setter Property="Fill" Value="{DynamicResource AccYellow}"/>
                                 </DataTrigger>
+                                <!-- Latido pulsante en vivo solo cuando LowResourceMode está desactivado (OFF) -->
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding LowResourceMode}" Value="False"/>
+                                        <Condition Binding="{Binding IsSuspended}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <MultiDataTrigger.EnterActions>
+                                        <BeginStoryboard x:Name="PulseStoryboard">
+                                            <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                 From="1.0" To="0.5" Duration="0:0:1.0">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <SineEase EasingMode="EaseInOut"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                 From="1.0" To="1.3" Duration="0:0:1.0">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <SineEase EasingMode="EaseInOut"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                 From="1.0" To="1.3" Duration="0:0:1.0">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <SineEase EasingMode="EaseInOut"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </MultiDataTrigger.EnterActions>
+                                    <MultiDataTrigger.ExitActions>
+                                        <StopStoryboard BeginStoryboardName="PulseStoryboard"/>
+                                    </MultiDataTrigger.ExitActions>
+                                </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Ellipse.Style>
@@ -449,9 +544,15 @@
                                    Style="{StaticResource CardLabel}"
                                    HorizontalAlignment="Center" Margin="0,0,0,4"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding TotalWatts, StringFormat='{}{0:F2}'}"
+                            <TextBlock x:Name="TxtTotalWatts"
+                                       Text="{Binding TotalWatts, StringFormat='{}{0:F2}'}"
                                        FontSize="88" FontWeight="Thin"
-                                       Foreground="{StaticResource AccBlue}"/>
+                                       Foreground="{DynamicResource AccBlue}"
+                                       RenderTransformOrigin="0.5,0.5">
+                                <TextBlock.RenderTransform>
+                                    <ScaleTransform ScaleX="1" ScaleY="1"/>
+                                </TextBlock.RenderTransform>
+                            </TextBlock>
                             <TextBlock Text=" W" FontSize="36" FontWeight="Light"
                                        Foreground="{StaticResource TxtMuted}"
                                        VerticalAlignment="Bottom" Margin="2,0,0,14"/>
@@ -672,7 +773,7 @@
                             LegendPosition="Top"
                             Background="Transparent"
                             Visibility="{Binding ShowRealtimePanel, Converter={StaticResource BoolToVis}}"
-                            AnimationsSpeed="0"/>
+                            AnimationsSpeed="{Binding ChartAnimationSpeed}"/>
                         <TextBlock Text="Panel Desactivado"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    FontSize="24" Foreground="{StaticResource TxtMuted}"
@@ -732,7 +833,8 @@
                         XAxes="{Binding HistoricalXAxes}"
                         YAxes="{Binding HistoricalYAxes}"
                         LegendPosition="Top"
-                        Background="Transparent"/>
+                        Background="Transparent"
+                        AnimationsSpeed="{Binding ChartAnimationSpeed}"/>
                 </Border>
             </Grid>
 
@@ -1100,8 +1202,9 @@
                                       IsChecked="{Binding MinimizeToTray}" Margin="0,0,0,6"/>
                             <CheckBox Content="Mostrar panel en tiempo real"
                                       IsChecked="{Binding ShowRealtimePanel}" Margin="0,0,0,6"/>
-                            <CheckBox Content="Modo ultra nítido / bajo consumo (sin sombras ni desenfoques)"
-                                      IsChecked="{Binding LowResourceMode}"/>
+                            <CheckBox Content="Modo bajo consumo / Rendimiento puro (desactiva animaciones y efectos)"
+                                      IsChecked="{Binding LowResourceMode}"
+                                      ToolTip="Por defecto viene desactivado (OFF) para disfrutar de animaciones fluidas, elevación de tarjetas y transiciones. Activá esta opción si preferís eliminar todas las animaciones y minimizar el uso de recursos al extremo."/>
                         </StackPanel>
                     </Border>
 

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using PowerMonitor.Config;
@@ -55,7 +56,31 @@ public partial class MainWindow : Window
 
         _vm.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(MainViewModel.TotalWatts) or nameof(MainViewModel.IsSuspended))
+            if (e.PropertyName == nameof(MainViewModel.TotalWatts))
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    try
+                    {
+                        var tip = _vm.GetTrayTooltip();
+                        if (tip.Length > 63) tip = tip[..63];
+                        _tray.Text = tip;
+
+                        // Micro pulso dinámico en dígitos de consumo (solo cuando LowResourceMode está OFF)
+                        if (!_vm.LowResourceMode && TxtTotalWatts?.RenderTransform is ScaleTransform st && TabDash.IsChecked == true)
+                        {
+                            var anim = new DoubleAnimation(1.018, 1.0, TimeSpan.FromMilliseconds(220))
+                            {
+                                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                            };
+                            st.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
+                            st.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+                        }
+                    }
+                    catch { }
+                });
+            }
+            else if (e.PropertyName == nameof(MainViewModel.IsSuspended))
             {
                 Dispatcher.InvokeAsync(() =>
                 {
@@ -164,6 +189,16 @@ public partial class MainWindow : Window
         try
         {
             ThemeManager.ApplyTheme(_vm.CurrentTheme, this);
+        }
+        catch { }
+
+        // Sincronizar autostart con Windows si está habilitado en la configuración
+        try
+        {
+            if (_vm.AutoStartEnabled)
+            {
+                SystemHelper.SetAutoStart(true);
+            }
         }
         catch { }
 
@@ -532,12 +567,30 @@ public partial class MainWindow : Window
     private void AnimatePanel(UIElement panel)
     {
         panel.Visibility = Visibility.Visible;
-        if (_vm.LowResourceMode) { panel.Opacity = 1; return; }
+        if (_vm.LowResourceMode)
+        {
+            panel.Opacity = 1;
+            if (panel.RenderTransform is TranslateTransform tt) tt.Y = 0;
+            return;
+        }
 
+        // Modo animado fluido (WinUI 3 / Fluent slide + fade)
+        var translate = new TranslateTransform(0, 16);
+        panel.RenderTransform = translate;
         panel.Opacity = 0;
-        var anim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(250))
-        { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-        panel.BeginAnimation(OpacityProperty, anim);
+
+        var animOpacity = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        var animTranslate = new DoubleAnimation(16, 0, TimeSpan.FromMilliseconds(300))
+        {
+            EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        panel.BeginAnimation(OpacityProperty, animOpacity);
+        translate.BeginAnimation(TranslateTransform.YProperty, animTranslate);
     }
 
     private void Tab_Checked(object sender, RoutedEventArgs e)

@@ -64,8 +64,27 @@ public static class UninstallLogic
                     catch { }
                 }
 
-                // 4. Limpiar accesos directos del menú inicio
-                progressCallback?.Invoke("Eliminando accesos directos...");
+                // 4. Limpiar accesos directos y tareas de inicio programadas
+                progressCallback?.Invoke("Eliminando accesos directos y tareas de inicio...");
+                try
+                {
+                    using var p = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "schtasks.exe",
+                        Arguments = "/delete /tn \"PowerMonitor\" /f",
+                        CreateNoWindow = true,
+                        UseShellExecute = false
+                    });
+                    p?.WaitForExit(2000);
+                }
+                catch { }
+
+                try
+                {
+                    using var runKey = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
+                    runKey?.DeleteValue("PowerMonitor", false);
+                }
+                catch { }
                 string commonStartMenu = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
                     "PowerMonitor");
