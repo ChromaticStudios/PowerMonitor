@@ -294,14 +294,17 @@ public partial class MainWindow : Window
         {
             _overlay = new MiniOverlayWindow(_vm);
             _overlay.Show();
+            _vm.IsOverlayVisible = true;
         }
         else if (_overlay.IsVisible)
         {
             _overlay.Hide();
+            _vm.IsOverlayVisible = false;
         }
         else
         {
             _overlay.Show();
+            _vm.IsOverlayVisible = true;
         }
     }
 

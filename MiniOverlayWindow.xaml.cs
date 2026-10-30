@@ -73,5 +73,12 @@ public partial class MiniOverlayWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e)
     {
         Hide();
+        _vm.IsOverlayVisible = false;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        _vm.IsOverlayVisible = false;
     }
 }

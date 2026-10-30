@@ -138,6 +138,34 @@ public class MonitorConfig
     public string EnterpriseClientTag { get; set; } = "";
     public int EnterpriseIntervalSeconds { get; set; } = 2;
 
+    // ── Energía Solar & Baterías (0.3.0) ──────────────────────────────────────
+    public bool SolarEnabled { get; set; } = false;
+    public float BatteryCapacityWh { get; set; } = 2400f; // Banco estándar (ej: 24V 100Ah = 2400 Wh)
+    public float InverterMaxWatts { get; set; } = 3000f;  // Inversor de 3000 W
+    public string SolarStartTime { get; set; } = "09:00"; // Inicio de sol
+    public string SolarEndTime { get; set; } = "17:30";   // Fin de sol
+    public bool ZeroCostDuringSolarHours { get; set; } = true; // $0/kWh durante sol
+    public bool BatteryAlertEnabled { get; set; } = true;
+    public float BatteryAlertWatts { get; set; } = 250f;  // Alerta si PC consume > 250W fuera de sol / en batería
+
+    public bool IsSolarHoursNow()
+    {
+        if (!SolarEnabled) return false;
+        try
+        {
+            if (TimeSpan.TryParse(SolarStartTime, out var start) && TimeSpan.TryParse(SolarEndTime, out var end))
+            {
+                var now = DateTime.Now.TimeOfDay;
+                if (start <= end)
+                    return now >= start && now < end;
+                else
+                    return now >= start || now < end;
+            }
+        }
+        catch { }
+        return false;
+    }
+
     // ── Proyección y Horas de Uso de Flota (0.3.0) ────────────────────────────
     public float DailyUsageHours { get; set; } = 24f; // 24 = continuo/servidores, 8 = jornada laboral
     public int MonthlyUsageDays { get; set; } = 30; // 30 = mes completo, 22 = días hábiles
@@ -162,6 +190,11 @@ public class MonitorConfig
 
     public float GetCurrentPrice()
     {
+        if (SolarEnabled && ZeroCostDuringSolarHours && IsSolarHoursNow())
+        {
+            return 0f;
+        }
+
         if (!UseOffPeakPricing) return PricePerKwh;
         int h = DateTime.Now.Hour;
         bool off = OffPeakStartHour > OffPeakEndHour

@@ -534,7 +534,8 @@ internal static class Program
                 string cpuT = snap.CpuTempC.HasValue ? $"{snap.CpuTempC.Value:F0}°C" : "N/D";
                 string gpuT = snap.GpuTempC.HasValue ? $"{snap.GpuTempC.Value:F0}°C" : "N/D";
 
-                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] TOTAL: {snap.TotalWatts,6:F1} W | CPU: {cpu,7} ({cpuT}) | GPU: {gpu,7} ({gpuT}) | Basal: {snap.BasalWatts:F1} W");
+                string solarTag = config.SolarEnabled ? (config.IsSolarHoursNow() ? " [☀️ Solar $0]" : " [🔋 Batería]") : "";
+                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] TOTAL: {snap.TotalWatts,6:F1} W{solarTag} | CPU: {cpu,7} ({cpuT}) | GPU: {gpu,7} ({gpuT}) | Basal: {snap.BasalWatts:F1} W");
                 Thread.Sleep(1000);
             }
         }
@@ -560,6 +561,13 @@ internal static class Program
             Console.WriteLine($"  * Consumo CPU    : {cpu}");
             Console.WriteLine($"  * Consumo GPU    : {gpu}");
             Console.WriteLine($"  * Consumo Basal  : {snap.BasalWatts:F1} W");
+            if (config.SolarEnabled)
+            {
+                var solar = SolarBatteryService.Evaluate(config, snap.TotalWatts, config.GetPsuFactor(), 0f);
+                Console.WriteLine($"  * Energía Solar  : {solar.StatusTitle}");
+                Console.WriteLine($"  * Autonomía      : {solar.AutonomyDisplay}");
+                Console.WriteLine($"  * Carga Inversor : {solar.InverterLoadDisplay}");
+            }
             Console.WriteLine("==========================================================================");
         }
         catch (Exception ex)
@@ -579,6 +587,30 @@ internal static class Program
                 if (float.TryParse(Sanitize(args[++i]).Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float pr))
                 {
                     config.PricePerKwh = Math.Max(0, pr);
+                    modified = true;
+                }
+            }
+            else if (arg.Equals("--solar", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                var val = Sanitize(args[++i]).ToLowerInvariant();
+                config.SolarEnabled = val is "on" or "true" or "1" or "si" or "yes";
+                modified = true;
+            }
+            else if (arg.Equals("--battery", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                if (float.TryParse(Sanitize(args[++i]), out float bat) && bat > 0)
+                {
+                    config.BatteryCapacityWh = bat;
+                    config.SolarEnabled = true;
+                    modified = true;
+                }
+            }
+            else if (arg.Equals("--inverter", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                if (float.TryParse(Sanitize(args[++i]), out float inv) && inv > 0)
+                {
+                    config.InverterMaxWatts = inv;
+                    config.SolarEnabled = true;
                     modified = true;
                 }
             }

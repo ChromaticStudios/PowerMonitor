@@ -651,6 +651,39 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Energía Solar & Baterías (0.3.0) -->
+                    <Border Style="{StaticResource Card}"
+                            Margin="0,0,0,10"
+                            Visibility="{Binding IsSolarCardVisible, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SolarStatusTitle}" Style="{StaticResource CardLabel}" Foreground="#E3B341"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding SolarSavingsDisplay}" HorizontalAlignment="Right" FontSize="11" Foreground="#3FB950" FontWeight="SemiBold"/>
+                            </Grid>
+
+                            <Grid Margin="0,4,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="AUTONOMÍA ESTIMADA EN BATERÍA" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
+                                    <TextBlock Text="{Binding SolarAutonomyDisplay}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TxtPrimary}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                    <TextBlock Text="CARGA EN INVERSOR" FontSize="10" Foreground="{DynamicResource TxtMuted}" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="{Binding InverterLoadDisplay}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource AccBlue}" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Barra de progreso de carga sobre inversor -->
+                            <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding InverterLoadPercent}"
+                                         Background="#21262d" Foreground="#388bfd" BorderThickness="0"/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Costo mensual -->
                     <Border Style="{StaticResource Card}"
                             Margin="0,0,0,10"
@@ -1309,6 +1342,82 @@
                                                    Foreground="{StaticResource TxtMuted}" FontSize="10" Opacity="0.8" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Expander>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ENERGÍA SOLAR Y BATERÍAS (0.3.0) -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="☀️ ENERGÍA SOLAR Y BANCO DE BATERÍAS"
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,10"/>
+                            <TextBlock Text="Optimizado para instalaciones con paneles solares, baterías (LiFePO4/Gel) e inversores off-grid o híbridos."
+                                       Foreground="{StaticResource TxtMuted}" FontSize="11" Margin="0,0,0,12"/>
+
+                            <CheckBox Content="Activar modo Energía Solar y Baterías"
+                                      IsChecked="{Binding SolarEnabled}"
+                                      FontWeight="SemiBold" Margin="0,0,0,12"/>
+
+                            <StackPanel Visibility="{Binding SolarEnabled, Converter={StaticResource BoolToVis}}">
+                                <!-- Capacidad del Banco de Baterías -->
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Capacidad Banco Baterías (Wh):"
+                                               Foreground="{StaticResource TxtMuted}" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="90"
+                                             Text="{Binding BatteryCapacityWh, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Grid.Column="2" Text="  Ej: 24V 100Ah = 2400 Wh | 48V 100Ah = 4800 Wh"
+                                               Foreground="{StaticResource TxtMuted}" FontSize="10" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                </Grid>
+
+                                <!-- Potencia Máxima del Inversor -->
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Potencia Inversor (Watts):"
+                                               Foreground="{StaticResource TxtMuted}" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="90"
+                                             Text="{Binding InverterMaxWatts, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Grid.Column="2" Text="  Potencia continua máxima (ej: 3000 W o 5000 W)"
+                                               Foreground="{StaticResource TxtMuted}" FontSize="10" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                </Grid>
+
+                                <!-- Ventana Solar (Horario de Sol) -->
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Horario Generación Solar:"
+                                               Foreground="{StaticResource TxtMuted}" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="60"
+                                             Text="{Binding SolarStartTime, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Grid.Column="2" Text="  hasta  " Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="3" Style="{StaticResource DarkInput}" Width="60"
+                                             Text="{Binding SolarEndTime, UpdateSourceTrigger=LostFocus}"/>
+                                </Grid>
+
+                                <CheckBox Content="Tarifa $0 en horario solar (computa ahorro solar autogenerado)"
+                                          IsChecked="{Binding ZeroCostDuringSolarHours}" Margin="0,4,0,8"/>
+
+                                <CheckBox Content="Avisarme si la PC consume más de:"
+                                          IsChecked="{Binding BatteryAlertEnabled}" Margin="0,0,0,4"/>
+                                <StackPanel Orientation="Horizontal" Margin="24,0,0,10"
+                                            Visibility="{Binding BatteryAlertEnabled, Converter={StaticResource BoolToVis}}">
+                                    <TextBox Style="{StaticResource DarkInput}" Width="70"
+                                             Text="{Binding BatteryAlertWatts, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Text=" Watts fuera de horario solar (evita agotar el banco de noche)"
+                                               Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Border>

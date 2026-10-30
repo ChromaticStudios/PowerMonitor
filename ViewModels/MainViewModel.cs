@@ -46,6 +46,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Optimización ─────────────────────────────────────────────────────────
     private bool _isWindowVisible = true;
+    private bool _isOverlayVisible = false;
+    public bool IsOverlayVisible
+    {
+        get => _isOverlayVisible;
+        set => Set(ref _isOverlayVisible, value);
+    }
     private SensorSnapshot _lastSnapshot;
     private DateTime _lastTopProcessUpdate = DateTime.MinValue;
     private string _currentTab = "Dashboard";
@@ -581,6 +587,114 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         get => _config.ShowRealtimePanel;
         set { _config.ShowRealtimePanel = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    // ── Energía Solar & Baterías (0.3.0) ──────────────────────────────────────
+    private float _solarSavingsTodayKwh = 0f;
+    private DateTime _lastSolarSampleTime = DateTime.MinValue;
+    private bool _solarAlertFired = false;
+
+    private string _solarStatusTitle = "Solar Desactivado";
+    private string _solarAutonomyDisplay = "---";
+    private string _inverterLoadDisplay = "---";
+    private float _inverterLoadPercent = 0f;
+    private string _solarSavingsDisplay = "---";
+    private bool _isSolarActive = false;
+
+    public bool SolarEnabled
+    {
+        get => _config.SolarEnabled;
+        set
+        {
+            if (_config.SolarEnabled != value)
+            {
+                _config.SolarEnabled = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsSolarCardVisible));
+                RefreshCost();
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    public bool IsSolarCardVisible => SolarEnabled;
+
+    public float BatteryCapacityWh
+    {
+        get => _config.BatteryCapacityWh;
+        set { _config.BatteryCapacityWh = Math.Max(100f, value); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float InverterMaxWatts
+    {
+        get => _config.InverterMaxWatts;
+        set { _config.InverterMaxWatts = Math.Max(100f, value); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public string SolarStartTime
+    {
+        get => _config.SolarStartTime;
+        set { _config.SolarStartTime = value; OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+    }
+
+    public string SolarEndTime
+    {
+        get => _config.SolarEndTime;
+        set { _config.SolarEndTime = value; OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+    }
+
+    public bool ZeroCostDuringSolarHours
+    {
+        get => _config.ZeroCostDuringSolarHours;
+        set { _config.ZeroCostDuringSolarHours = value; OnPropertyChanged(); RefreshCost(); _config.Save(_configPath); }
+    }
+
+    public bool BatteryAlertEnabled
+    {
+        get => _config.BatteryAlertEnabled;
+        set { _config.BatteryAlertEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float BatteryAlertWatts
+    {
+        get => _config.BatteryAlertWatts;
+        set { _config.BatteryAlertWatts = Math.Max(50f, value); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public string SolarStatusTitle
+    {
+        get => _solarStatusTitle;
+        private set => Set(ref _solarStatusTitle, value);
+    }
+
+    public string SolarAutonomyDisplay
+    {
+        get => _solarAutonomyDisplay;
+        private set => Set(ref _solarAutonomyDisplay, value);
+    }
+
+    public string InverterLoadDisplay
+    {
+        get => _inverterLoadDisplay;
+        private set => Set(ref _inverterLoadDisplay, value);
+    }
+
+    public float InverterLoadPercent
+    {
+        get => _inverterLoadPercent;
+        private set => Set(ref _inverterLoadPercent, value);
+    }
+
+    public string SolarSavingsDisplay
+    {
+        get => _solarSavingsDisplay;
+        private set => Set(ref _solarSavingsDisplay, value);
+    }
+
+    public bool IsSolarActive
+    {
+        get => _isSolarActive;
+        private set => Set(ref _isSolarActive, value);
     }
 
     public bool RtssOsdEnabled
@@ -1143,10 +1257,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             else
                 _emaWatts = _emaWatts * 0.95f + snap.TotalWatts * 0.05f;
 
+            // Siempre aplicamos el snapshot para que el Mini HUD flotante, widget de barra,
+            // tray tooltip y ventana principal tengan telemetría en vivo sin congelarse
+            ApplySnapshot(snap);
+
             if (!_isWindowVisible)
             {
-                TotalWatts = snap.TotalWatts;
-
                 // Periódicamente (cada 2 min) podar la memoria de trabajo a < 25 MB mientras corre en la bandeja
                 if (Environment.TickCount64 - _lastPeriodicTrimTick > 120000)
                 {
@@ -1157,19 +1273,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             else
             {
-                ApplySnapshot(snap);
                 // Buffer liviano en memoria y actualización de gráfica solo si la pestaña está activa y visible
                 RecordRealtimePoint(snap);
             }
 
-            // TopProcess con debounce: si la ventana es visible cada 3s; en tray solo si el detector de juegos está activo cada 15s
-            double topProcInterval = _isWindowVisible ? 3.0 : 15.0;
-            if (_isWindowVisible || _config.GamingModeAutoDetect)
+            // TopProcess con debounce: si la ventana o el HUD están visibles cada 3s; en tray solo si el detector de juegos está activo cada 15s
+            double topProcInterval = (_isWindowVisible || _isOverlayVisible) ? 3.0 : 15.0;
+            if (_isWindowVisible || _isOverlayVisible || _config.GamingModeAutoDetect)
             {
                 if ((DateTime.Now - _lastTopProcessUpdate).TotalSeconds >= topProcInterval)
                 {
                     (string pname, double ppct) = _procWatcher.GetTopProcess();
-                    if (_isWindowVisible)
+                    if (_isWindowVisible || _isOverlayVisible)
                     {
                         TopProcessDisplay = ppct > 1 ? $"{pname} ({ppct:F0}%)" : "Ocioso";
                     }
@@ -1295,6 +1410,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(BasalTooltip));
 
         RefreshCost();
+
+        if (_config.SolarEnabled)
+        {
+            if (_config.IsSolarHoursNow())
+            {
+                if (_lastSolarSampleTime != DateTime.MinValue)
+                {
+                    double elapsedHours = (DateTime.Now - _lastSolarSampleTime).TotalHours;
+                    if (elapsedHours > 0 && elapsedHours < 0.05)
+                    {
+                        _solarSavingsTodayKwh += (float)((s.TotalWatts * _config.GetPsuFactor() / 1000f) * elapsedHours);
+                    }
+                }
+                _lastSolarSampleTime = DateTime.Now;
+            }
+            else
+            {
+                _lastSolarSampleTime = DateTime.Now;
+            }
+
+            var solar = SolarBatteryService.Evaluate(_config, s.TotalWatts, _config.GetPsuFactor(), _solarSavingsTodayKwh);
+            SolarStatusTitle = solar.StatusTitle;
+            SolarAutonomyDisplay = solar.AutonomyDisplay;
+            InverterLoadDisplay = solar.InverterLoadDisplay;
+            InverterLoadPercent = solar.InverterLoadPercent;
+            SolarSavingsDisplay = solar.SolarSavingsDisplay;
+            IsSolarActive = solar.IsSolarActive;
+
+            if (solar.IsHighDrainAlert)
+            {
+                if (!_solarAlertFired)
+                {
+                    _solarAlertFired = true;
+                    ShowNotificationRequested?.Invoke(this, ("Alerta de Batería Solar", solar.AlertMessage, true));
+                }
+            }
+            else
+            {
+                _solarAlertFired = false;
+            }
+        }
     }
 
     private void RefreshCost()
