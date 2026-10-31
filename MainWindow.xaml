@@ -715,6 +715,10 @@
                                         <TextBlock Text="{Binding EnergyVampireNotice}"
                                                    Visibility="{Binding HasEnergyVampireNotice, Converter={StaticResource BoolToVis}}"
                                                    FontSize="10" Foreground="#e3b341" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                        <Button Content="🌿 Limitar proceso (EcoQoS)" Style="{StaticResource ActionBtn}"
+                                                Command="{Binding ThrottleCurrentVampireCommand}"
+                                                Visibility="{Binding HasEnergyVampireNotice, Converter={StaticResource BoolToVis}}"
+                                                Padding="6,2" FontSize="10" Margin="0,4,0,0" HorizontalAlignment="Left"/>
                                     </StackPanel>
                                     <Button Grid.Column="1" Command="{Binding ToggleEcoModeCommand}" Margin="10,0,0,0" VerticalAlignment="Center">
                                         <Button.Style>
@@ -1467,6 +1471,34 @@
                                           IsChecked="{Binding AutoEcoSolarEnabled}" Margin="0,0,0,8"
                                           ToolTip="Windows reduce el consumo de la CPU al mínimo de forma automática fuera de las horas de sol o al usar batería, y restaura el rendimiento completo al jugar o salir el sol."/>
 
+                                <!-- Conexión Inversor WiFi / Home Assistant -->
+                                <Border Background="#161b22" CornerRadius="6" Padding="10" Margin="0,4,0,10" BorderBrush="#30363d" BorderThickness="1">
+                                    <StackPanel>
+                                        <CheckBox Content="📡 Conectar con Inversor Solar vía WiFi o Home Assistant REST"
+                                                  IsChecked="{Binding InverterWifiEnabled}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                        <StackPanel Visibility="{Binding InverterWifiEnabled, Converter={StaticResource BoolToVis}}">
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="140"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="URL Endpoint / API:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding InverterWifiEndpointUrl, UpdateSourceTrigger=LostFocus}"
+                                                         ToolTip="Ej: http://192.168.1.150/status o http://homeassistant:8123/api/states/sensor.solar_power"/>
+                                            </Grid>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="140"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="Token Auth (Opcional):" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                                <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding InverterWifiAuthToken, UpdateSourceTrigger=LostFocus}"/>
+                                            </Grid>
+                                            <TextBlock Text="{Binding InverterWifiStatus, StringFormat='Estado: {0}'}" FontSize="11" Foreground="#388bfd" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
                                 <CheckBox Content="Avisarme si la PC consume más de:"
                                           IsChecked="{Binding BatteryAlertEnabled}" Margin="0,0,0,4"/>
                                 <StackPanel Orientation="Horizontal" Margin="24,0,0,10"
@@ -1476,6 +1508,71 @@
                                     <TextBlock Text=" Watts fuera de horario solar (evita agotar el banco de noche)"
                                                Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- GESTIÓN DE PROCESOS, BOOST GAMER Y PROGRAMADOR HORARIO (0.3.0) -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="⚡ GESTIÓN INTELIGENTE DE PROCESOS Y PROGRAMADOR HORARIO"
+                                       Style="{StaticResource CardLabel}" Margin="0,0,0,10"/>
+                            <TextBlock Text="Control de prioridades de CPU, limitación de procesos vampiros y cambio de planes por horario."
+                                       Foreground="{StaticResource TxtMuted}" FontSize="11" Margin="0,0,0,12"/>
+
+                            <!-- Boost y Throttling -->
+                            <CheckBox Content="🎮 Subir prioridad automáticamente a juegos detectados (AboveNormal / Boost)"
+                                      IsChecked="{Binding GamePriorityBoostEnabled}" Margin="0,0,0,8"
+                                      ToolTip="Aumenta la prioridad en Windows para los juegos 3D activos, garantizando fluidez y que las tareas secundarias no causen caídas de FPS."/>
+
+                            <CheckBox Content="🌿 Aplicar Modo Eficiencia (EcoQoS) y prioridad baja a procesos en segundo plano"
+                                      IsChecked="{Binding AutoThrottleVampiresEnabled}" Margin="0,0,0,12"
+                                      ToolTip="Si una aplicación de fondo consume CPU mientras la PC está en reposo o a batería, reduce su velocidad para no drenar energía."/>
+
+                            <Separator Background="{DynamicResource BgBorder}" Margin="0,4,0,12"/>
+
+                            <!-- Programador Horario -->
+                            <CheckBox Content="⏰ Activar Programador Horario de Planes de Energía"
+                                      IsChecked="{Binding HourlyScheduleEnabled}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Permite que a partir de una hora rija un plan específico (ej: de 09:00 a 18:00 Máximo Rendimiento, de 18:00 a 23:00 Equilibrado, de 23:00 en adelante Economizador)."
+                                       Foreground="{StaticResource TxtMuted}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                            <StackPanel Visibility="{Binding HourlyScheduleEnabled, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl ItemsSource="{Binding PowerPlanSchedules}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#161b22" CornerRadius="4" Padding="8,6" Margin="0,0,0,6" BorderBrush="#30363d" BorderThickness="1">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="70"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="130"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="A partir de:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding StartTime, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
+                                                    <TextBlock Grid.Column="2" Text=" Plan:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                                    <ComboBox Grid.Column="3" Style="{StaticResource DarkComboBox}" SelectedValuePath="Tag" SelectedValue="{Binding PlanType, Mode=TwoWay}" Height="24" FontSize="11">
+                                                        <ComboBoxItem Content="🌿 Eco (Economizador)" Tag="Eco"/>
+                                                        <ComboBoxItem Content="⚖️ Equilibrado" Tag="Balanced"/>
+                                                        <ComboBoxItem Content="⚡ Alto Rendimiento" Tag="High"/>
+                                                        <ComboBoxItem Content="🚀 Ultimate / Máximo" Tag="Ultimate"/>
+                                                    </ComboBox>
+                                                    <TextBox Grid.Column="4" Style="{StaticResource DarkInput}" Text="{Binding Label, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24" Margin="10,0,10,0" ToolTip="Etiqueta descriptiva"/>
+                                                    <Button Grid.Column="5" Content="✕" Width="22" Height="22" FontSize="10" Style="{StaticResource ActionBtn}"
+                                                            Padding="0" Foreground="#f85149"
+                                                            Command="{Binding DataContext.RemoveScheduleRuleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" ToolTip="Eliminar horario"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Button Content="➕ Agregar Horario de Plan" Style="{StaticResource ActionBtn}"
+                                        Command="{Binding AddScheduleRuleCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="10,4"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

@@ -17,7 +17,9 @@ public readonly record struct SolarBatterySnapshot(
     bool IsHighDrainAlert,
     string AlertMessage,
     bool IsEcoModeActive,
-    string ActivePowerPlanName
+    string ActivePowerPlanName,
+    bool IsWifiInverterConnected,
+    float? LiveInverterPvWatts
 );
 
 public static class SolarBatteryService
@@ -36,10 +38,17 @@ public static class SolarBatteryService
     [DllImport("kernel32.dll", SetLastError = false)]
     private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
 
-    public static SolarBatterySnapshot Evaluate(MonitorConfig config, float currentTotalWatts, float psuFactor, float solarSavingsTodayKwh)
+    public static SolarBatterySnapshot Evaluate(
+        MonitorConfig config,
+        float currentTotalWatts,
+        float psuFactor,
+        float solarSavingsTodayKwh,
+        float? liveInverterPvWatts = null,
+        int? liveInverterBatPercent = null)
     {
         var (planGuid, planName) = PowerPlanService.GetActiveScheme();
         bool isEco = PowerPlanService.IsEcoModeActive();
+        bool isWifiConnected = liveInverterPvWatts.HasValue || liveInverterBatPercent.HasValue;
 
         if (!config.SolarEnabled)
         {
@@ -56,20 +65,25 @@ public static class SolarBatteryService
                 IsHighDrainAlert: false,
                 AlertMessage: "",
                 IsEcoModeActive: isEco,
-                ActivePowerPlanName: planName
+                ActivePowerPlanName: planName,
+                IsWifiInverterConnected: false,
+                LiveInverterPvWatts: null
             );
         }
 
-        bool isSolarNow = config.IsSolarHoursNow();
+        // Si tenemos telemetría WiFi del inversor con generación real de paneles solares (>15W)
+        bool isSolarNow = liveInverterPvWatts.HasValue
+            ? liveInverterPvWatts.Value > 15f
+            : config.IsSolarHoursNow();
 
         // 1. Detectar hardware nativo de energía de Windows (UPS conectada por USB o Laptop)
-        int? sysBatPct = null;
+        int? sysBatPct = liveInverterBatPercent;
         bool isWindowsOnBattery = false;
         try
         {
             if (GetSystemPowerStatus(out var sps))
             {
-                if (sps.BatteryFlag != 128 && sps.BatteryLifePercent <= 100)
+                if (!sysBatPct.HasValue && sps.BatteryFlag != 128 && sps.BatteryLifePercent <= 100)
                 {
                     sysBatPct = sps.BatteryLifePercent;
                 }
@@ -94,7 +108,9 @@ public static class SolarBatteryService
         string autonomyDisplay;
         if (isSolarNow && !isWindowsOnBattery)
         {
-            autonomyDisplay = "☀️ Modo Solar (Red/Inversor cubierto por paneles)";
+            autonomyDisplay = liveInverterPvWatts.HasValue
+                ? $"☀️ Paneles generando {liveInverterPvWatts.Value:F0} W (100% Cubierto)"
+                : "☀️ Modo Solar (Red/Inversor cubierto por paneles)";
         }
         else
         {
@@ -129,7 +145,9 @@ public static class SolarBatteryService
         string statusTitle;
         if (isSolarNow && !isWindowsOnBattery)
         {
-            statusTitle = "☀️ Modo Solar Activo ($0/kWh)";
+            statusTitle = liveInverterPvWatts.HasValue
+                ? $"☀️ Generación Solar: {liveInverterPvWatts.Value:F0} W ($0/kWh)"
+                : "☀️ Modo Solar Activo ($0/kWh)";
         }
         else
         {
@@ -163,7 +181,9 @@ public static class SolarBatteryService
             IsHighDrainAlert: isHighDrain,
             AlertMessage: alertMsg,
             IsEcoModeActive: isEco,
-            ActivePowerPlanName: planName
+            ActivePowerPlanName: planName,
+            IsWifiInverterConnected: isWifiConnected,
+            LiveInverterPvWatts: liveInverterPvWatts
         );
     }
 }

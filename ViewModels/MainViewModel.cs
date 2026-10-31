@@ -26,6 +26,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly ProcessWatcher _procWatcher = new();
     private readonly DiscordRpcService _discord;
     private readonly RtssService _rtss = new();
+    private readonly InverterWifiClient _inverterClient;
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _statsTimer;
     private readonly string _configPath;
@@ -116,6 +117,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _repo = new ReadingsRepository(db);
         _configPath = configPath;
         _reader = new HardwareReader(config);
+        _inverterClient = new InverterWifiClient(config);
+        _inverterClient.OnTelemetryReceived += () =>
+        {
+            OnPropertyChanged(nameof(InverterWifiStatus));
+        };
+        if (config.InverterWifiEnabled) _inverterClient.Start();
+
+        if (config.PowerPlanSchedules != null)
+        {
+            foreach (var rule in config.PowerPlanSchedules)
+                PowerPlanSchedules.Add(rule);
+        }
         _discord = new DiscordRpcService(config);
         _discord.StatusChanged += _ => OnPropertyChanged(nameof(DiscordStatusText));
 
@@ -747,6 +760,63 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public RelayCommand ToggleEcoModeCommand { get; private set; } = null!;
 
+    // ── Optimización de Procesos & Boost Gamer (0.3.0) ──────────────────────
+    public bool GamePriorityBoostEnabled
+    {
+        get => _config.GamePriorityBoostEnabled;
+        set { _config.GamePriorityBoostEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public bool AutoThrottleVampiresEnabled
+    {
+        get => _config.AutoThrottleVampiresEnabled;
+        set { _config.AutoThrottleVampiresEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    // ── Programador Horario de Planes de Energía (0.3.0) ────────────────────
+    public bool HourlyScheduleEnabled
+    {
+        get => _config.HourlyScheduleEnabled;
+        set { _config.HourlyScheduleEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public ObservableCollection<PowerPlanScheduleRule> PowerPlanSchedules { get; } = new();
+
+    // ── Inversor Solar WiFi / Home Assistant (0.3.0) ─────────────────────────
+    public bool InverterWifiEnabled
+    {
+        get => _config.InverterWifiEnabled;
+        set
+        {
+            if (_config.InverterWifiEnabled != value)
+            {
+                _config.InverterWifiEnabled = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                if (value) _inverterClient.Start();
+                else _inverterClient.Stop();
+            }
+        }
+    }
+
+    public string InverterWifiEndpointUrl
+    {
+        get => _config.InverterWifiEndpointUrl;
+        set { _config.InverterWifiEndpointUrl = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public string InverterWifiAuthToken
+    {
+        get => _config.InverterWifiAuthToken;
+        set { _config.InverterWifiAuthToken = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public string InverterWifiStatus => _inverterClient.StatusMessage;
+
+    public RelayCommand ThrottleCurrentVampireCommand { get; private set; } = null!;
+    public RelayCommand AddScheduleRuleCommand { get; private set; } = null!;
+    public RelayCommand RemoveScheduleRuleCommand { get; private set; } = null!;
+
     public bool RtssOsdEnabled
     {
         get => _config.RtssOsdEnabled;
@@ -1240,6 +1310,38 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             ShowNotificationRequested?.Invoke(this, (title, desc, false));
         });
 
+        ThrottleCurrentVampireCommand = new RelayCommand(() =>
+        {
+            if (!string.IsNullOrEmpty(_topProcess) && !_topProcess.Contains("Ocioso", StringComparison.OrdinalIgnoreCase))
+            {
+                string procName = _topProcess.Split(' ')[0];
+                int throttled = ProcessPowerManager.ThrottleByName(procName);
+                ShowNotificationRequested?.Invoke(this, (
+                    "🌿 Proceso en Modo Eficiencia",
+                    $"Se aplicó Modo EcoQoS y prioridad reducida a '{procName}' ({throttled} instancias).",
+                    false));
+                EnergyVampireNotice = "";
+            }
+        });
+
+        AddScheduleRuleCommand = new RelayCommand(p =>
+        {
+            var rule = p as PowerPlanScheduleRule ?? new PowerPlanScheduleRule { StartTime = "12:00", PlanType = "Balanced", Label = "Horario mediodía" };
+            PowerPlanSchedules.Add(rule);
+            _config.PowerPlanSchedules = PowerPlanSchedules.ToList();
+            _config.Save(_configPath);
+        });
+
+        RemoveScheduleRuleCommand = new RelayCommand(p =>
+        {
+            if (p is PowerPlanScheduleRule rule)
+            {
+                PowerPlanSchedules.Remove(rule);
+                _config.PowerPlanSchedules = PowerPlanSchedules.ToList();
+                _config.Save(_configPath);
+            }
+        });
+
         LaunchUninstallerCommand = new RelayCommand(() =>
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1362,9 +1464,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                         if (!string.IsNullOrEmpty(game) && !_isGamingDetected)
                         {
                             _isGamingDetected = true;
+                            if (_config.GamePriorityBoostEnabled)
+                            {
+                                int boosted = ProcessPowerManager.BoostGameProcesses(game);
+                            }
                             ShowNotificationRequested?.Invoke(this, (
                                 "🎮 Modo Gaming Detectado",
-                                $"Juego activo: {game}. Optimizando lecturas para 0% impacto de FPS.",
+                                $"Juego activo: {game}. Prioridad elevada a nivel gamer y lecturas optimizadas.",
                                 false));
                         }
                         else if (string.IsNullOrEmpty(game) && _isGamingDetected)
@@ -1390,6 +1496,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 await Task.Run(() => _db.Insert(reading));
                 _lastDbSave = DateTime.Now;
                 LastSaveDisplay = $"DB {_lastDbSave:HH:mm:ss}";
+            }
+
+            if (_config.HourlyScheduleEnabled)
+            {
+                if (PowerPlanScheduler.EvaluateAndApply(_config, out string scheduledLabel))
+                {
+                    var (_, activeName) = PowerPlanService.GetActiveScheme();
+                    CurrentPowerPlanName = activeName;
+                    IsEcoModeActive = PowerPlanService.IsEcoModeActive();
+                    ShowNotificationRequested?.Invoke(this, (
+                        "⏰ Programador Horario de Energía",
+                        $"Plan cambiado según horario: {scheduledLabel} ({activeName})",
+                        false));
+                }
             }
 
             CheckAlert(snap.TotalWatts);
@@ -1553,7 +1673,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _lastSolarSampleTime = DateTime.Now;
             }
 
-            var solar = SolarBatteryService.Evaluate(_config, s.TotalWatts, _config.GetPsuFactor(), _solarSavingsTodayKwh);
+            var solar = SolarBatteryService.Evaluate(_config, s.TotalWatts, _config.GetPsuFactor(), _solarSavingsTodayKwh, _inverterClient.LivePvWatts, _inverterClient.LiveBatteryPercent);
             SolarStatusTitle = solar.StatusTitle;
             SolarAutonomyDisplay = solar.AutonomyDisplay;
             InverterLoadDisplay = solar.InverterLoadDisplay;
@@ -2141,5 +2261,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _db.Dispose();
         _discord.Dispose();
         _rtss.Dispose();
+        _inverterClient.Dispose();
     }
 }

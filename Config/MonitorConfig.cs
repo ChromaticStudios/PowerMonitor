@@ -151,6 +151,26 @@ public class MonitorConfig
     // ── Modo Eco Solar & Ahorro Extremo (0.3.0) ─────────────────────────────
     public bool AutoEcoSolarEnabled { get; set; } = false; // Cambiar a Economizador automáticamente fuera de sol o en batería
     public string PreviousPowerSchemeGuid { get; set; } = "";
+    public string PreviousPowerSchemeName { get; set; } = "";
+
+    // ── Gestión de Procesos & Boost Gamer (0.3.0) ───────────────────────────
+    public bool GamePriorityBoostEnabled { get; set; } = true; // Subir prioridad automáticamente a juegos
+    public bool AutoThrottleVampiresEnabled { get; set; } = false; // Bajar prioridad y aplicar EcoQoS a procesos de fondo
+
+    // ── Programador Horario de Planes de Energía (0.3.0) ──────────────────────
+    public bool HourlyScheduleEnabled { get; set; } = false;
+    public List<PowerPlanScheduleRule> PowerPlanSchedules { get; set; } = new()
+    {
+        new PowerPlanScheduleRule { StartTime = "09:00", PlanType = "High", Label = "☀️ Sol Pleno (Alto Rendimiento)" },
+        new PowerPlanScheduleRule { StartTime = "18:00", PlanType = "Balanced", Label = "⛅ Tarde (Equilibrado)" },
+        new PowerPlanScheduleRule { StartTime = "23:00", PlanType = "Eco", Label = "🔋 Noche / Batería (Economizador)" }
+    };
+
+    // ── Telemetría Inversor Solar WiFi / Home Assistant (0.3.0) ──────────────
+    public bool InverterWifiEnabled { get; set; } = false;
+    public string InverterWifiEndpointUrl { get; set; } = "";
+    public string InverterWifiAuthToken { get; set; } = "";
+    public int InverterWifiPollSeconds { get; set; } = 10;
     public bool EcoScreenTimeoutEnabled { get; set; } = false;
     public int EcoScreenTimeoutMinutes { get; set; } = 5;
 
@@ -339,5 +359,19 @@ public class MonitorConfig
     {
         try { return JsonSerializer.Deserialize<MonitorConfig>(File.ReadAllText(path), _opts); }
         catch { return null; }
+    }
+}
+
+public class PowerPlanScheduleRule
+{
+    public string StartTime { get; set; } = "00:00"; // Formato "HH:mm" (ej: "09:00")
+    public string PlanType { get; set; } = "Balanced"; // "Eco", "Balanced", "High", "Ultimate"
+    public string Label { get; set; } = "";
+
+    public TimeSpan GetTimeOfDay()
+    {
+        if (TimeSpan.TryParse(StartTime, out var ts))
+            return ts;
+        return TimeSpan.Zero;
     }
 }
