@@ -96,6 +96,16 @@ public static class PowerPlanService
         }
     }
 
+    public static bool SetScheme(string guidString)
+    {
+        if (Guid.TryParse(guidString, out var g))
+            return SetScheme(g);
+        return false;
+    }
+
+    public static bool SetActiveScheme(string guidString) => SetScheme(guidString);
+    public static bool SetActiveScheme(Guid guid) => SetScheme(guid);
+
     public static bool EnableEcoMode(MonitorConfig config)
     {
         var (currentGuid, _) = GetActiveScheme();

@@ -129,6 +129,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             foreach (var rule in config.PowerPlanSchedules)
                 PowerPlanSchedules.Add(rule);
         }
+
+        if (config.CustomGameExecutables != null)
+        {
+            foreach (var g in config.CustomGameExecutables)
+            {
+                CustomGameExecutables.Add(g);
+                _procWatcher.CustomGameExes.Add(g);
+            }
+        }
         _discord = new DiscordRpcService(config);
         _discord.StatusChanged += _ => OnPropertyChanged(nameof(DiscordStatusText));
 
@@ -560,8 +569,55 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             _config.AutoStartEnabled = value;
-            PowerMonitor.Helpers.SystemHelper.SetAutoStart(value);
+            PowerMonitor.Helpers.SystemHelper.SetAutoStart(value, _config.StartMinimized, _config.StartupDelaySeconds);
             OnPropertyChanged(); _config.Save(_configPath);
+        }
+    }
+
+    public bool StartMinimized
+    {
+        get => _config.StartMinimized;
+        set
+        {
+            if (_config.StartMinimized != value)
+            {
+                _config.StartMinimized = value;
+                OnPropertyChanged();
+                if (_config.AutoStartEnabled)
+                    PowerMonitor.Helpers.SystemHelper.SetAutoStart(true, value, _config.StartupDelaySeconds);
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    public int StartupDelaySeconds
+    {
+        get => _config.StartupDelaySeconds;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 300);
+            if (_config.StartupDelaySeconds != clamped)
+            {
+                _config.StartupDelaySeconds = clamped;
+                OnPropertyChanged();
+                if (_config.AutoStartEnabled)
+                    PowerMonitor.Helpers.SystemHelper.SetAutoStart(true, _config.StartMinimized, clamped);
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    public bool ProgressiveWarmupEnabled
+    {
+        get => _config.ProgressiveWarmupEnabled;
+        set
+        {
+            if (_config.ProgressiveWarmupEnabled != value)
+            {
+                _config.ProgressiveWarmupEnabled = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+            }
         }
     }
 
@@ -816,6 +872,65 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand ThrottleCurrentVampireCommand { get; private set; } = null!;
     public RelayCommand AddScheduleRuleCommand { get; private set; } = null!;
     public RelayCommand RemoveScheduleRuleCommand { get; private set; } = null!;
+    public RelayCommand AddCustomGameCommand { get; private set; } = null!;
+    public RelayCommand RemoveCustomGameCommand { get; private set; } = null!;
+    public RelayCommand AddDetectedToCustomCommand { get; private set; } = null!;
+
+    public bool AutoCoreAffinityEnabled
+    {
+        get => _config.AutoCoreAffinityEnabled;
+        set { _config.AutoCoreAffinityEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public bool RtssShowOnlyInGame
+    {
+        get => _config.RtssShowOnlyInGame;
+        set
+        {
+            if (_config.RtssShowOnlyInGame != value)
+            {
+                _config.RtssShowOnlyInGame = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                if (value && !_isGamingActive) _rtss.ClearOsd();
+            }
+        }
+    }
+
+    public ObservableCollection<string> CustomGameExecutables { get; } = new();
+    public ObservableCollection<string> DetectedGamesHistory { get; } = new();
+
+    public string NewCustomGameName
+    {
+        get => _newCustomGameName;
+        set => Set(ref _newCustomGameName, value);
+    }
+
+    public bool IdlePowerSaveEnabled
+    {
+        get => _config.IdlePowerSaveEnabled;
+        set { _config.IdlePowerSaveEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public int IdleMinutesThreshold
+    {
+        get => _config.IdleMinutesThreshold;
+        set { _config.IdleMinutesThreshold = Math.Clamp(value, 1, 120); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public int IdleTargetHz
+    {
+        get => _config.IdleTargetHz;
+        set { _config.IdleTargetHz = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public bool IdleSwitchToEcoPlan
+    {
+        get => _config.IdleSwitchToEcoPlan;
+        set { _config.IdleSwitchToEcoPlan = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public List<int> SupportedRefreshRates => DisplayRefreshService.GetSupportedRefreshRates();
 
     public bool RtssOsdEnabled
     {
@@ -1184,6 +1299,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand LaunchUninstallerCommand { get; private set; } = null!;
 
     private bool _isGamingDetected = false;
+    private bool _isIdleModeActive = false;
+    private int? _originalRefreshRateBeforeIdle = null;
+    private string? _originalPlanGuidBeforeIdle = null;
+    private string _newCustomGameName = "";
 
     private void BuildCommands()
     {
@@ -1342,6 +1461,48 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         });
 
+        AddCustomGameCommand = new RelayCommand(p =>
+        {
+            string? name = p as string;
+            if (string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(NewCustomGameName))
+            {
+                name = NewCustomGameName;
+                NewCustomGameName = "";
+            }
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                name = name.Trim();
+                if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    name += ".exe";
+                if (!CustomGameExecutables.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    CustomGameExecutables.Add(name);
+                    _procWatcher.CustomGameExes.Add(name);
+                    _config.CustomGameExecutables = CustomGameExecutables.ToList();
+                    _config.Save(_configPath);
+                }
+            }
+        });
+
+        RemoveCustomGameCommand = new RelayCommand(p =>
+        {
+            if (p is string name && CustomGameExecutables.Contains(name))
+            {
+                CustomGameExecutables.Remove(name);
+                _procWatcher.CustomGameExes.Remove(name);
+                _config.CustomGameExecutables = CustomGameExecutables.ToList();
+                _config.Save(_configPath);
+            }
+        });
+
+        AddDetectedToCustomCommand = new RelayCommand(p =>
+        {
+            if (p is string g)
+            {
+                AddCustomGameCommand.Execute(g);
+            }
+        });
+
         LaunchUninstallerCommand = new RelayCommand(() =>
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1456,6 +1617,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     {
                         TopProcessDisplay = ppct > 1 ? $"{pname} ({ppct:F0}%)" : "Ocioso";
                     }
+
+                    lock (_procWatcher.DetectedGamesHistory)
+                    {
+                        foreach (var g in _procWatcher.DetectedGamesHistory)
+                        {
+                            if (!DetectedGamesHistory.Contains(g))
+                            {
+                                DetectedGamesHistory.Add(g);
+                            }
+                        }
+                    }
+
+                    if (_config.AutoThrottleVampiresEnabled && !_isGamingActive && ppct > 15.0 && pname != "---")
+                    {
+                        ProcessPowerManager.ThrottleByName(pname, _config.AutoCoreAffinityEnabled);
+                    }
                     _lastTopProcessUpdate = DateTime.Now;
 
                     if (_config.GamingModeAutoDetect)
@@ -1500,7 +1677,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (_config.HourlyScheduleEnabled)
             {
-                if (PowerPlanScheduler.EvaluateAndApply(_config, out string scheduledLabel))
+                if (PowerPlanScheduler.EvaluateAndApply(_config, IsGamingActive, out string scheduledLabel))
                 {
                     var (_, activeName) = PowerPlanService.GetActiveScheme();
                     CurrentPowerPlanName = activeName;
@@ -1512,22 +1689,84 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 }
             }
 
+            if (_config.IdlePowerSaveEnabled && !IsGamingActive)
+            {
+                double idleSec = DisplayRefreshService.GetIdleSeconds();
+                double thresholdSec = Math.Max(1, _config.IdleMinutesThreshold) * 60.0;
+
+                if (idleSec >= thresholdSec && !_isIdleModeActive)
+                {
+                    _isIdleModeActive = true;
+                    _originalRefreshRateBeforeIdle = DisplayRefreshService.GetCurrentRefreshRate();
+                    var (curGuid, _) = PowerPlanService.GetActiveScheme();
+                    _originalPlanGuidBeforeIdle = curGuid.ToString();
+
+                    if (_config.IdleTargetHz > 0)
+                    {
+                        DisplayRefreshService.SetRefreshRate(_config.IdleTargetHz);
+                    }
+
+                    if (_config.IdleSwitchToEcoPlan)
+                    {
+                        PowerPlanService.EnableEcoMode(_config);
+                        var (_, ecoName) = PowerPlanService.GetActiveScheme();
+                        CurrentPowerPlanName = ecoName;
+                        IsEcoModeActive = true;
+                    }
+
+                    ShowNotificationRequested?.Invoke(this, (
+                        "💤 Modo Hiper-Eco Activado",
+                        $"Inactividad detectada ({idleSec / 60:F0} min). Refresco a {_config.IdleTargetHz}Hz y plan de ahorro aplicado.",
+                        false));
+                }
+                else if (_isIdleModeActive && idleSec < 2.0)
+                {
+                    _isIdleModeActive = false;
+                    if (_originalRefreshRateBeforeIdle.HasValue)
+                    {
+                        DisplayRefreshService.SetRefreshRate(_originalRefreshRateBeforeIdle.Value);
+                    }
+
+                    if (!string.IsNullOrEmpty(_originalPlanGuidBeforeIdle))
+                    {
+                        PowerPlanService.SetActiveScheme(_originalPlanGuidBeforeIdle);
+                        var (_, restoredName) = PowerPlanService.GetActiveScheme();
+                        CurrentPowerPlanName = restoredName;
+                        IsEcoModeActive = PowerPlanService.IsEcoModeActive();
+                    }
+
+                    ShowNotificationRequested?.Invoke(this, (
+                        "⚡ Modo Normal Restaurado",
+                        "Actividad detectada. Frecuencia de monitor y plan restaurados instantáneamente.",
+                        false));
+                }
+            }
+
             CheckAlert(snap.TotalWatts);
             CheckTempAlert(snap.CpuTempC, snap.GpuTempC);
 
             if (_config.RtssOsdEnabled)
             {
-                _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, snap.BasalWatts, _config);
                 var gm = _rtss.CurrentGamingMetrics;
                 CurrentFps = gm.Fps;
                 FpsPerWatt = gm.FpsPerWatt;
                 JoulesPerFrame = gm.JoulesPerFrame;
                 FpsPerKilowatt = gm.FpsPerKilowatt;
-                IsGamingActive = gm.IsActive || !string.IsNullOrEmpty(_procWatcher.DetectedGame);
+                bool isGameNow = gm.IsActive || !string.IsNullOrEmpty(_procWatcher.DetectedGame);
+                IsGamingActive = isGameNow;
                 ActiveGameName = gm.IsActive ? gm.GameName : (_procWatcher.DetectedGame ?? "");
                 GamingEfficiencySummary = gm.IsActive
                     ? $"{gm.Fps:F0} FPS • {gm.FpsPerWatt:F2} Frames/W"
                     : (!string.IsNullOrEmpty(ActiveGameName) ? $"🎮 {ActiveGameName}" : "");
+
+                if (_config.RtssShowOnlyInGame && !isGameNow)
+                {
+                    _rtss.ClearOsd();
+                }
+                else
+                {
+                    _rtss.UpdateOsd(snap.TotalWatts, snap.CpuWatts, snap.GpuWatts, snap.CpuTempC, snap.GpuTempC, snap.BasalWatts, _config);
+                }
             }
             else
             {

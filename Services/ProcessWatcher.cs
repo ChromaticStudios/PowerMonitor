@@ -5,7 +5,7 @@ using System.Runtime.InteropServices.ComTypes;
 namespace PowerMonitor.Services;
 
 /// <summary>
-/// Detecta qué proceso consume más CPU en tiempo real.
+/// Detecta qué proceso consume más CPU en tiempo real y reconoce juegos activos.
 /// Utiliza APIs nativas de Win32 (Toolhelp32Snapshot + GetProcessTimes)
 /// con overhead prácticamente nulo (<0.05% CPU, 0 allocations de objetos Process).
 /// </summary>
@@ -26,6 +26,16 @@ public sealed class ProcessWatcher
         "forzahorizon5", "forzahorizon4", "baldursgate3", "bg3", "bg3_dx11", "fallguys_client",
         "robloxplayerbeta", "terraria", "palworld-win64-shipping", "seaofthieves"
     };
+
+    /// <summary>
+    /// Lista de ejecutables de juegos añadidos manualmente por el usuario.
+    /// </summary>
+    public HashSet<string> CustomGameExes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Historial de juegos detectados durante la sesión actual para facilitar su gestión.
+    /// </summary>
+    public List<string> DetectedGamesHistory { get; } = new();
 
     public string? DetectedGame { get; private set; }
     private const uint TH32CS_SNAPPROCESS = 0x00000002;
@@ -103,9 +113,16 @@ public sealed class ProcessWatcher
 
                     string exe = entry.szExeFile;
                     string clean = exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe;
-                    if (_knownGameExes.Contains(clean))
+                    if (_knownGameExes.Contains(clean) || CustomGameExes.Contains(clean) || CustomGameExes.Contains(exe))
                     {
                         foundGame = clean;
+                        lock (DetectedGamesHistory)
+                        {
+                            if (!DetectedGamesHistory.Contains(clean))
+                            {
+                                DetectedGamesHistory.Add(clean);
+                            }
+                        }
                     }
 
                     IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);

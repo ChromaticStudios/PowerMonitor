@@ -92,6 +92,9 @@ public class MonitorConfig
 
     // ── Sistema ──────────────────────────────────────────────────────────────
     public bool AutoStartEnabled { get; set; } = false;
+    public bool StartMinimized { get; set; } = true;
+    public int StartupDelaySeconds { get; set; } = 15;
+    public bool ProgressiveWarmupEnabled { get; set; } = true;
     public bool SelfMonitorEnabled { get; set; } = false;
 
     // ── UI ───────────────────────────────────────────────────────────────────
@@ -119,6 +122,7 @@ public class MonitorConfig
 
     // ── RTSS & Eficiencia Gamer (FPS x Watt) ──────────────────────────────────
     public bool RtssOsdEnabled { get; set; } = true;
+    public bool RtssShowOnlyInGame { get; set; } = false;
     public bool RtssVerticalLayout { get; set; } = true;
     public bool RtssShowTotalWatts { get; set; } = true;
     public bool RtssShowGpu { get; set; } = true;
@@ -156,6 +160,8 @@ public class MonitorConfig
     // ── Gestión de Procesos & Boost Gamer (0.3.0) ───────────────────────────
     public bool GamePriorityBoostEnabled { get; set; } = true; // Subir prioridad automáticamente a juegos
     public bool AutoThrottleVampiresEnabled { get; set; } = false; // Bajar prioridad y aplicar EcoQoS a procesos de fondo
+    public bool AutoCoreAffinityEnabled { get; set; } = true; // Rutear procesos vampiro a E-cores / núcleos secundarios
+    public List<string> CustomGameExecutables { get; set; } = new();
 
     // ── Programador Horario de Planes de Energía (0.3.0) ──────────────────────
     public bool HourlyScheduleEnabled { get; set; } = false;
@@ -173,6 +179,12 @@ public class MonitorConfig
     public int InverterWifiPollSeconds { get; set; } = 10;
     public bool EcoScreenTimeoutEnabled { get; set; } = false;
     public int EcoScreenTimeoutMinutes { get; set; } = 5;
+
+    // ── Modo Hiper-Eco por Inactividad & Refresco Hz (0.3.0) ───────────────────
+    public bool IdlePowerSaveEnabled { get; set; } = false;
+    public int IdleMinutesThreshold { get; set; } = 3;
+    public int IdleTargetHz { get; set; } = 60;
+    public bool IdleSwitchToEcoPlan { get; set; } = true;
 
     public bool IsSolarHoursNow()
     {
@@ -367,6 +379,7 @@ public class PowerPlanScheduleRule
     public string StartTime { get; set; } = "00:00"; // Formato "HH:mm" (ej: "09:00")
     public string PlanType { get; set; } = "Balanced"; // "Eco", "Balanced", "High", "Ultimate"
     public string Label { get; set; } = "";
+    public int? TargetHz { get; set; } = null; // Frecuencia de refresco opcional (ej: 60, 75, 144)
 
     public TimeSpan GetTimeOfDay()
     {

@@ -1,9 +1,12 @@
+using System;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 namespace PowerMonitor.Services;
 
 /// <summary>
 /// Aplica optimizaciones al proceso actual para reducir impacto en juegos y FPS.
+/// Soporta arranque suave (progressive warmup) para evitar sobrecargar CPUs viejas o en frío al encender la PC.
 /// </summary>
 public static class AppOptimizer
 {
@@ -25,15 +28,20 @@ public static class AppOptimizer
         ref PROCESS_POWER_THROTTLING_STATE info, uint size);
 
     /// <summary>
-    /// 1. Prioridad BelowNormal (cero impacto en FPS).
+    /// 1. Prioridad BelowNormal (o Idle si warmup=true).
     /// 2. EcoQoS en Win11 → aparece como "Eficiente" en Task Manager.
-    /// 3. Afinidad a E-cores en híbridos Intel 12th+ (≥8 cores lógicos).
+    /// 3. Rampa progresiva a Normal tras estabilizar el arranque de Windows.
     /// </summary>
-    public static void Apply()
+    public static void Apply(bool progressiveWarmup = false)
     {
         var proc = System.Diagnostics.Process.GetCurrentProcess();
 
-        try { proc.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; }
+        try
+        {
+            proc.PriorityClass = progressiveWarmup
+                ? System.Diagnostics.ProcessPriorityClass.Idle
+                : System.Diagnostics.ProcessPriorityClass.BelowNormal;
+        }
         catch { /* sandbox / restricción → ignorar */ }
 
         // EcoQoS: solo Win11 22000+
@@ -55,17 +63,28 @@ public static class AppOptimizer
             catch { }
         }
 
-        // EcoQoS (SetProcessInformation) se encarga de que Windows 11 asigne
-        // automáticamente el hilo a núcleos eficientes sin forzar máscaras rígidas
-        // que degradan el rendimiento en procesadores AMD Ryzen o no híbridos.
+        if (progressiveWarmup)
+        {
+            Task.Run(async () =>
+            {
+                try
+                {
+                    // Fase 1: Calentamiento inicial en reposo absoluto (15s)
+                    await Task.Delay(15000);
+                    proc.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal;
+
+                    // Fase 2: Rampa progresiva a Normal tras 30s totales de encendido
+                    await Task.Delay(15000);
+                    proc.PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal;
+                }
+                catch { }
+            });
+        }
     }
 
     /// <summary>
     /// Cuando el modo es Alta/MuyAlta/UltraAlta el usuario espera más precisión,
     /// subimos a Normal o High para que las muestras no se retrasen por throttling.
-    /// UltraEspecifica (x3) y UltraAlta → Prioridad High
-    /// Alta/MuyAlta → Prioridad Normal
-    /// Bajo/Medio → BelowNormal (eficiente)
     /// </summary>
     public static void SetHighAccuracyPriority(bool enable)
     {

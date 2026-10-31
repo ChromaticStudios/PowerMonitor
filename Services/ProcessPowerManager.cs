@@ -4,10 +4,15 @@ using System.Runtime.InteropServices;
 
 namespace PowerMonitor.Services;
 
+/// <summary>
+/// Gestiona prioridades de proceso, estado de limitación energética (EcoQoS)
+/// y afinidad de núcleos (redirigiendo procesos vampiro a E-cores o núcleos secundarios).
+/// </summary>
 public static class ProcessPowerManager
 {
     private const uint PROCESS_SET_INFORMATION = 0x0200;
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const uint PROCESS_SET_QUOTA = 0x0100;
 
     private const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
     private const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 1;
@@ -31,6 +36,52 @@ public static class ProcessPowerManager
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
+
+    /// <summary>
+    /// Calcula la máscara de afinidad de núcleos eficientes (E-cores o mitad superior de hilos).
+    /// En arquitecturas híbridas (Intel 12th+), los E-cores están al final.
+    /// En procesadores tradicionales, libera los núcleos 0..3 (donde corren juegos y tareas interactivas).
+    /// </summary>
+    public static IntPtr GetEfficiencyAffinityMask()
+    {
+        int total = Environment.ProcessorCount;
+        if (total <= 2)
+        {
+            return (IntPtr)((1L << total) - 1);
+        }
+
+        int effStart = total >= 8 ? total / 2 : Math.Max(1, total - 2);
+        long mask = 0;
+        for (int i = effStart; i < total; i++)
+        {
+            mask |= (1L << i);
+        }
+        return (IntPtr)mask;
+    }
+
+    /// <summary>
+    /// Retorna la máscara de afinidad con todos los núcleos lógicos habilitados.
+    /// </summary>
+    public static IntPtr GetFullAffinityMask()
+    {
+        int total = Math.Min(Environment.ProcessorCount, 64);
+        if (total == 64) return (IntPtr)(-1L);
+        return (IntPtr)((1L << total) - 1);
+    }
+
+    public static bool SetCoreAffinity(int pid, IntPtr affinityMask)
+    {
+        try
+        {
+            using var proc = Process.GetProcessById(pid);
+            proc.ProcessorAffinity = affinityMask;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     public static bool ApplyEcoQoS(int pid, bool enable)
     {
@@ -72,18 +123,24 @@ public static class ProcessPowerManager
         }
     }
 
-    public static bool ThrottleProcess(int pid)
+    public static bool ThrottleProcess(int pid, bool routeToEfficiencyCores = true)
     {
         bool pOk = SetPriority(pid, ProcessPriorityClass.BelowNormal);
         bool qOk = ApplyEcoQoS(pid, true);
-        return pOk || qOk;
+        bool aOk = false;
+        if (routeToEfficiencyCores)
+        {
+            aOk = SetCoreAffinity(pid, GetEfficiencyAffinityMask());
+        }
+        return pOk || qOk || aOk;
     }
 
     public static bool RestoreProcess(int pid)
     {
         bool pOk = SetPriority(pid, ProcessPriorityClass.Normal);
         bool qOk = ApplyEcoQoS(pid, false);
-        return pOk || qOk;
+        bool aOk = SetCoreAffinity(pid, GetFullAffinityMask());
+        return pOk || qOk || aOk;
     }
 
     public static int BoostGameProcesses(string gameName)
@@ -101,12 +158,13 @@ public static class ProcessPowerManager
                 {
                     if (p.ProcessName.Contains(clean, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (p.PriorityClass != ProcessPriorityClass.AboveNormal && p.PriorityClass != ProcessPriorityClass.High)
+                        if (p.PriorityClass != ProcessPriorityClass.High)
                         {
-                            p.PriorityClass = ProcessPriorityClass.AboveNormal;
-                            ApplyEcoQoS(p.Id, false); // Quitar cualquier limitación de velocidad
-                            count++;
+                            p.PriorityClass = ProcessPriorityClass.High;
                         }
+                        ApplyEcoQoS(p.Id, false);
+                        p.ProcessorAffinity = GetFullAffinityMask();
+                        count++;
                     }
                 }
                 catch { }
@@ -121,7 +179,7 @@ public static class ProcessPowerManager
         return count;
     }
 
-    public static int ThrottleByName(string processName)
+    public static int ThrottleByName(string processName, bool routeToEfficiencyCores = true)
     {
         if (string.IsNullOrWhiteSpace(processName)) return 0;
         int count = 0;
@@ -134,7 +192,7 @@ public static class ProcessPowerManager
             {
                 try
                 {
-                    ThrottleProcess(p.Id);
+                    ThrottleProcess(p.Id, routeToEfficiencyCores);
                     count++;
                 }
                 catch { }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using PowerMonitor.Config;
 
 namespace PowerMonitor.Services;
@@ -31,7 +33,11 @@ public static class PowerPlanScheduler
         };
     }
 
-    public static bool EvaluateAndApply(MonitorConfig config, out string appliedPlanName)
+    /// <summary>
+    /// Evalúa y aplica el plan de energía y la frecuencia de refresco (Hz) correspondientes según la hora actual.
+    /// Si un juego está en ejecución (isGamingActive == true), el programador horario NO interfiere para no degradar FPS.
+    /// </summary>
+    public static bool EvaluateAndApply(MonitorConfig config, bool isGamingActive, out string appliedPlanName)
     {
         appliedPlanName = "";
         if (!config.HourlyScheduleEnabled || config.PowerPlanSchedules == null || config.PowerPlanSchedules.Count == 0)
@@ -39,9 +45,26 @@ public static class PowerPlanScheduler
             return false;
         }
 
+        // 🎮 Jerarquía de prioridad: Si hay un juego activo, el Modo Gamer tiene máxima prioridad sobre el horario.
+        if (isGamingActive)
+        {
+            return false;
+        }
+
         var activeRule = GetActiveRule(config.PowerPlanSchedules, DateTime.Now.TimeOfDay);
         if (activeRule == null) return false;
 
+        // 1. Aplicar frecuencia de refresco (Hz) si está configurada en la regla
+        if (activeRule.TargetHz.HasValue && activeRule.TargetHz.Value > 0)
+        {
+            int curHz = DisplayRefreshService.GetCurrentRefreshRate();
+            if (curHz != activeRule.TargetHz.Value)
+            {
+                DisplayRefreshService.SetRefreshRate(activeRule.TargetHz.Value);
+            }
+        }
+
+        // 2. Aplicar plan de energía de Windows
         Guid targetGuid = ResolveGuid(activeRule.PlanType, config.PreviousPowerSchemeGuid);
         var (currentGuid, currentName) = PowerPlanService.GetActiveScheme();
 

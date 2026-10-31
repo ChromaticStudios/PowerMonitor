@@ -155,7 +155,7 @@ public partial class App : System.Windows.Application
         LiveCharts.Configure(cfg => cfg.AddDarkTheme());
 
         // Optimizar proceso (prioridad, afinidad, EcoQoS en Win11)
-        AppOptimizer.Apply();
+        AppOptimizer.Apply(config.ProgressiveWarmupEnabled);
 
         var dbPath = AppPaths.DatabasePath;
         var db = new DatabaseService(dbPath);

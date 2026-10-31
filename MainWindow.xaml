@@ -1285,6 +1285,23 @@
                                       IsChecked="{Binding TaskbarWidgetEnabled}" Margin="0,0,0,8"/>
                             <CheckBox Content="🚀 Iniciar automáticamente con Windows"
                                       IsChecked="{Binding AutoStartEnabled}" Margin="0,0,0,6"/>
+                            <StackPanel Margin="24,0,0,8" Visibility="{Binding AutoStartEnabled, Converter={StaticResource BoolToVis}}">
+                                <CheckBox Content="📴 Abrir minimizado en la bandeja del sistema (no abre ventana en primer plano)"
+                                          IsChecked="{Binding StartMinimized}" Margin="0,0,0,6"/>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="65"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="⏱️ Retraso al iniciar Windows:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding StartupDelaySeconds, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
+                                    <TextBlock Grid.Column="2" Text=" seg (evita sobrecargar el arranque de la PC)" Foreground="{StaticResource TxtMuted}" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                </Grid>
+                                <CheckBox Content="❄️ Rampa progresiva de prioridad (Warmup para no exigir CPUs en frío)"
+                                          IsChecked="{Binding ProgressiveWarmupEnabled}"
+                                          ToolTip="Inicia en prioridad Idle y va subiendo suavemente a medida que Windows estabiliza los procesos." Margin="0,0,0,4"/>
+                            </StackPanel>
                             <CheckBox Content="🔌 Servidor Local Named Pipe (PowerMonitor-Hardware)"
                                       IsChecked="{Binding PipeServerEnabled}" Margin="0,0,0,6"/>
                             <CheckBox Content="Siempre al frente (Always on Top)"
@@ -1324,7 +1341,12 @@
                             <!-- Switch Principal -->
                             <CheckBox Content="🎮 Activar integración con RTSS (RivaTuner Statistics Server)"
                                       IsChecked="{Binding RtssOsdEnabled}"
-                                      FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                      FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <CheckBox Content="🎯 Mostrar OSD únicamente dentro de juegos (ocultar en el escritorio)"
+                                      IsChecked="{Binding RtssShowOnlyInGame}"
+                                      IsEnabled="{Binding RtssOsdEnabled}"
+                                      Foreground="{StaticResource TxtMuted}" FontSize="11" Margin="24,0,0,10"
+                                      ToolTip="El OSD de RivaTuner sólo aparecerá cuando un juego esté ejecutándose, limpiando y ocultando la pantalla automáticamente al salir al escritorio."/>
 
                             <!-- Opciones OSD (Habilitadas si RTSS está activo) -->
                             <StackPanel>
@@ -1522,12 +1544,72 @@
 
                             <!-- Boost y Throttling -->
                             <CheckBox Content="🎮 Subir prioridad automáticamente a juegos detectados (AboveNormal / Boost)"
-                                      IsChecked="{Binding GamePriorityBoostEnabled}" Margin="0,0,0,8"
+                                      IsChecked="{Binding GamePriorityBoostEnabled}" Margin="0,0,0,6"
                                       ToolTip="Aumenta la prioridad en Windows para los juegos 3D activos, garantizando fluidez y que las tareas secundarias no causen caídas de FPS."/>
 
-                            <CheckBox Content="🌿 Aplicar Modo Eficiencia (EcoQoS) y prioridad baja a procesos en segundo plano"
-                                      IsChecked="{Binding AutoThrottleVampiresEnabled}" Margin="0,0,0,12"
+                            <!-- Expander de Juegos Configurados e Historial -->
+                            <Expander Header="🎯 Ejecutables de Juegos y Detección (Agregar .exe manual o por historial)"
+                                      Foreground="{StaticResource TxtMuted}" FontSize="11" Margin="24,0,0,10">
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="Agregar juego por nombre de archivo ejecutable:" Foreground="{StaticResource TxtMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" Style="{StaticResource DarkInput}" Text="{Binding NewCustomGameName, UpdateSourceTrigger=PropertyChanged}" FontSize="11" Height="26" Margin="0,0,8,0" ToolTip="Ej: juego.exe o Starfield.exe"/>
+                                        <Button Grid.Column="1" Content="➕ Añadir Juego" Style="{StaticResource ActionBtn}" Command="{Binding AddCustomGameCommand}" Padding="10,3"/>
+                                    </Grid>
+
+                                    <TextBlock Text="Juegos personalizados guardados:" Foreground="{StaticResource TxtMuted}" FontSize="10" Margin="0,0,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding CustomGameExecutables}" Margin="0,0,0,8">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#161b22" CornerRadius="4" Padding="8,4" Margin="0,0,0,4" BorderBrush="#30363d" BorderThickness="1">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding}" Foreground="#58a6ff" FontSize="11" VerticalAlignment="Center"/>
+                                                        <Button Grid.Column="1" Content="✕" Width="20" Height="20" FontSize="10" Style="{StaticResource ActionBtn}" Padding="0" Foreground="#f85149"
+                                                                Command="{Binding DataContext.RemoveCustomGameCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" ToolTip="Eliminar de la lista"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="Juegos reconocidos automáticamente en esta sesión (clic para fijar):" Foreground="{StaticResource TxtMuted}" FontSize="10" Margin="0,4,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding DetectedGamesHistory}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource ActionBtn}" Margin="0,0,6,4" Padding="8,3"
+                                                        Command="{Binding DataContext.AddDetectedToCustomCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock Text="{Binding StringFormat='🎮 {0} (+)'}" FontSize="10"/>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
+
+                            <CheckBox Content="🌿 Aplicar Modo Eficiencia (EcoQoS) y prioridad reducida a procesos en segundo plano"
+                                      IsChecked="{Binding AutoThrottleVampiresEnabled}" Margin="0,0,0,4"
                                       ToolTip="Si una aplicación de fondo consume CPU mientras la PC está en reposo o a batería, reduce su velocidad para no drenar energía."/>
+
+                            <CheckBox Content="🧬 Afinidad automática a núcleos eficientes (E-cores / hilos secundarios)"
+                                      IsChecked="{Binding AutoCoreAffinityEnabled}"
+                                      IsEnabled="{Binding AutoThrottleVampiresEnabled}"
+                                      Margin="24,0,0,12"
+                                      ToolTip="Redirige los procesos vampiros a núcleos eficientes, liberando los núcleos primarios 0..3 totalmente para juegos y máxima fluidez."/>
 
                             <Separator Background="{DynamicResource BgBorder}" Margin="0,4,0,12"/>
 
@@ -1545,23 +1627,27 @@
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="70"/>
+                                                        <ColumnDefinition Width="65"/>
                                                         <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="130"/>
+                                                        <ColumnDefinition Width="120"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="50"/>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="A partir de:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <TextBlock Grid.Column="0" Text="Hora:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                                     <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding StartTime, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
-                                                    <TextBlock Grid.Column="2" Text=" Plan:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                                    <TextBlock Grid.Column="2" Text=" Plan:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,4,0"/>
                                                     <ComboBox Grid.Column="3" Style="{StaticResource DarkComboBox}" SelectedValuePath="Tag" SelectedValue="{Binding PlanType, Mode=TwoWay}" Height="24" FontSize="11">
-                                                        <ComboBoxItem Content="🌿 Eco (Economizador)" Tag="Eco"/>
+                                                        <ComboBoxItem Content="🌿 Eco" Tag="Eco"/>
                                                         <ComboBoxItem Content="⚖️ Equilibrado" Tag="Balanced"/>
                                                         <ComboBoxItem Content="⚡ Alto Rendimiento" Tag="High"/>
-                                                        <ComboBoxItem Content="🚀 Ultimate / Máximo" Tag="Ultimate"/>
+                                                        <ComboBoxItem Content="🚀 Ultimate" Tag="Ultimate"/>
                                                     </ComboBox>
-                                                    <TextBox Grid.Column="4" Style="{StaticResource DarkInput}" Text="{Binding Label, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24" Margin="10,0,10,0" ToolTip="Etiqueta descriptiva"/>
-                                                    <Button Grid.Column="5" Content="✕" Width="22" Height="22" FontSize="10" Style="{StaticResource ActionBtn}"
+                                                    <TextBlock Grid.Column="4" Text=" Hz:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,4,0"/>
+                                                    <TextBox Grid.Column="5" Style="{StaticResource DarkInput}" Text="{Binding TargetHz, UpdateSourceTrigger=LostFocus, TargetNullValue=''}" FontSize="11" Height="24" ToolTip="Frecuencia Hz opcional (ej: 60, 75, 144) o vacío"/>
+                                                    <TextBox Grid.Column="6" Style="{StaticResource DarkInput}" Text="{Binding Label, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24" Margin="8,0,8,0" ToolTip="Etiqueta descriptiva"/>
+                                                    <Button Grid.Column="7" Content="✕" Width="22" Height="22" FontSize="10" Style="{StaticResource ActionBtn}"
                                                             Padding="0" Foreground="#f85149"
                                                             Command="{Binding DataContext.RemoveScheduleRuleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}" ToolTip="Eliminar horario"/>
@@ -1573,6 +1659,40 @@
 
                                 <Button Content="➕ Agregar Horario de Plan" Style="{StaticResource ActionBtn}"
                                         Command="{Binding AddScheduleRuleCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="10,4"/>
+                            </StackPanel>
+
+                            <Separator Background="{DynamicResource BgBorder}" Margin="0,12,0,12"/>
+
+                            <!-- Hiper-Eco por Inactividad de Usuario -->
+                            <CheckBox Content="💤 Modo Hiper-Eco por Inactividad del Usuario (Ahorro Extremo)"
+                                      IsChecked="{Binding IdlePowerSaveEnabled}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <StackPanel Visibility="{Binding IdlePowerSaveEnabled, Converter={StaticResource BoolToVis}}" Margin="24,0,0,4">
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="55"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Activar tras:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding IdleMinutesThreshold, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
+                                    <TextBlock Grid.Column="2" Text=" minutos sin uso de mouse ni teclado" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="65"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Bajar tasa de refresco a:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding IdleTargetHz, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
+                                    <TextBlock Grid.Column="2" Text=" Hz (o mínima soportada por el monitor)" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                </Grid>
+
+                                <CheckBox Content="🌿 Cambiar automáticamente a plan Economizador (Hiper-Eco)"
+                                          IsChecked="{Binding IdleSwitchToEcoPlan}" Margin="0,0,0,4"/>
+                                <TextBlock Text="⚡ Al tocar el ratón o presionar cualquier tecla, el monitor y el plan de energía vuelven inmediatamente a sus valores originales sin interrupciones."
+                                           Foreground="#3FB950" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
