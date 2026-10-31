@@ -36,33 +36,60 @@ public static class PowerPlanService
     public static readonly Guid GUID_HIGH_PERF        = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"); // Alto rendimiento
     public static readonly Guid GUID_ULTIMATE_PERF    = new("e9a42b02-d5df-448d-aa00-03f14749eb61"); // Máximo rendimiento
 
-    private const uint ACCESS_SCHEME = 16;
-
-    private static readonly Guid GUID_PROCESSOR_SETTINGS_SUBGROUP = new("54533251-82be-4824-96c1-47b60b740d00");
-    private static readonly Guid GUID_PROCESSOR_THROTTLE_MAX       = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
-
-    [DllImport("powrprof.dll")]
-    private static extern uint PowerWriteACValueIndex(
-        IntPtr RootPowerKey,
-        ref Guid SchemeGuid,
-        ref Guid SubGroupOfPowerSettingsGuid,
-        ref Guid PowerSettingGuid,
-        uint AcValueIndex);
-
-    [DllImport("powrprof.dll")]
-    private static extern uint PowerWriteDCValueIndex(
-        IntPtr RootPowerKey,
-        ref Guid SchemeGuid,
-        ref Guid SubGroupOfPowerSettingsGuid,
-        ref Guid PowerSettingGuid,
-        uint DcValueIndex);
-
-    [DllImport("powrprof.dll")]
-    private static extern uint PowerReadACValueIndex(
-        IntPtr RootPowerKey,
-        ref Guid SchemeGuid,
-        ref Guid SubGroupOfPowerSettingsGuid,
-        ref Guid PowerSettingGuid,
+    private const uint ACCESS_SCHEME = 16;
+
+
+
+    private static readonly Guid GUID_PROCESSOR_SETTINGS_SUBGROUP = new("54533251-82be-4824-96c1-47b60b740d00");
+
+    private static readonly Guid GUID_PROCESSOR_THROTTLE_MAX       = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
+
+
+
+    [DllImport("powrprof.dll")]
+
+    private static extern uint PowerWriteACValueIndex(
+
+        IntPtr RootPowerKey,
+
+        ref Guid SchemeGuid,
+
+        ref Guid SubGroupOfPowerSettingsGuid,
+
+        ref Guid PowerSettingGuid,
+
+        uint AcValueIndex);
+
+
+
+    [DllImport("powrprof.dll")]
+
+    private static extern uint PowerWriteDCValueIndex(
+
+        IntPtr RootPowerKey,
+
+        ref Guid SchemeGuid,
+
+        ref Guid SubGroupOfPowerSettingsGuid,
+
+        ref Guid PowerSettingGuid,
+
+        uint DcValueIndex);
+
+
+
+    [DllImport("powrprof.dll")]
+
+    private static extern uint PowerReadACValueIndex(
+
+        IntPtr RootPowerKey,
+
+        ref Guid SchemeGuid,
+
+        ref Guid SubGroupOfPowerSettingsGuid,
+
+        ref Guid PowerSettingGuid,
+
         out uint AcValueIndex);
 
     [DllImport("powrprof.dll", SetLastError = true)]
@@ -350,6 +377,40 @@ public static class PowerPlanService
         else
         {
             return EnableEcoMode(config);
+        }
+    }
+
+    [DllImport("powrprof.dll", SetLastError = true)]
+    private static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+
+    /// <summary>
+    /// Pone la PC en Suspensión (Standby / S3 / Modern Standby).
+    /// Mantiene la sesión en RAM consumiendo ~1.5W a 2.5W y despierta al instante en 1 segundo.
+    /// </summary>
+    public static bool SuspendSystem()
+    {
+        try
+        {
+            return SetSuspendState(false, false, false);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Pone la PC en Hibernación profunda (S4).
+    /// </summary>
+    public static bool HibernateSystem()
+    {
+        try
+        {
+            return SetSuspendState(true, false, false);
+        }
+        catch
+        {
+            return false;
         }
     }
 }

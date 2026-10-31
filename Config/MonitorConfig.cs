@@ -170,10 +170,19 @@ public class MonitorConfig
     // ── Modo Eco Solar & Ahorro Extremo (0.3.0) ─────────────────────────────
     public bool AutoEcoSolarEnabled { get; set; } = false; // Cambiar a Economizador automáticamente fuera de sol o en batería
     public bool EcoCapCpuBoostEnabled { get; set; } = true; // Limitar CPU al 99% en modo Eco (desactivar Turbo Boost para recortar 20-40W)
+    public bool AutoDropToBalancedOnLowUsage { get; set; } = true; // Bajar a Equilibrado al ver series, videos o uso ligero fuera de juegos
     public string PreviousPowerSchemeGuid { get; set; } = "";
     public string PreviousPowerSchemeName { get; set; } = "";
-    public bool BatteryCriticalHibernateEnabled { get; set; } = false; // Hibernar de forma segura si la batería cae al umbral crítico
+    public bool BatteryCriticalActionEnabled { get; set; } = false; // Acción de seguridad si la batería cae al umbral crítico
+    public string BatteryCriticalAction { get; set; } = "Suspend"; // "Suspend" (Recomendado, instantáneo ~1.5W) | "Hibernate"
     public float BatteryCriticalPercent { get; set; } = 15f; // Umbral crítico de batería (%)
+    public int BatteryCriticalCountdownSeconds { get; set; } = 30; // Segundos de aviso antes de suspender
+
+    // ── Alerta Meteorológica y Detección de Tormentas (Open-Meteo) ───────────
+    public bool WeatherAlertsEnabled { get; set; } = false;
+    public double WeatherLatitude { get; set; } = -34.6037;
+    public double WeatherLongitude { get; set; } = -58.3816;
+    public bool StormAutoEcoEnabled { get; set; } = true;
 
     // ── Gestión de Procesos & Boost Gamer (0.3.0) ───────────────────────────
     public bool GamePriorityBoostEnabled { get; set; } = true; // Subir prioridad automáticamente a juegos

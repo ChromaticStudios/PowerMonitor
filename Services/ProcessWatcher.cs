@@ -37,7 +37,20 @@ public sealed class ProcessWatcher
     /// </summary>
     public List<string> DetectedGamesHistory { get; } = new();
 
+    private static readonly HashSet<string> _knownMediaExes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "vlc", "mpc-hc", "mpc-hc64", "mpc-be", "mpc-be64", "potplayer", "potplayermini64",
+        "netflix", "stremio", "kodi", "plex", "plexmediaplayer", "primevideo", "disneyplus",
+        "spotify", "deezer", "foobar2000", "aimp"
+    };
+
     public string? DetectedGame { get; private set; }
+    public string? DetectedMedia { get; private set; }
+    public bool IsMediaActive => !string.IsNullOrEmpty(DetectedMedia);
+
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int pquns);
+    private const int QUNS_APP = 5; // Aplicación en pantalla completa (ej: video/película)
     private const uint TH32CS_SNAPPROCESS = 0x00000002;
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
@@ -99,6 +112,7 @@ public sealed class ProcessWatcher
         var currentTimes = new Dictionary<int, ulong>(256);
         var procNames = new Dictionary<int, string>(256);
         string? foundGame = null;
+        string? foundMedia = null;
 
         try
         {
@@ -123,6 +137,10 @@ public sealed class ProcessWatcher
                                 DetectedGamesHistory.Add(clean);
                             }
                         }
+                    }
+                    else if (_knownMediaExes.Contains(clean))
+                    {
+                        foundMedia = clean;
                     }
 
                     IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
@@ -151,6 +169,18 @@ public sealed class ProcessWatcher
         }
 
         DetectedGame = foundGame;
+        if (string.IsNullOrEmpty(foundGame) && string.IsNullOrEmpty(foundMedia))
+        {
+            try
+            {
+                if (SHQueryUserNotificationState(out int qState) == 0 && qState == QUNS_APP)
+                {
+                    foundMedia = "Reproducción de Video / Pantalla Completa";
+                }
+            }
+            catch { }
+        }
+        DetectedMedia = foundMedia;
 
         string topName = "---";
         double topPercent = 0;

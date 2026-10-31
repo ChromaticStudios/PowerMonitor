@@ -38,51 +38,104 @@ public static class SystemHelper
     {
         string exePath = GetExecutablePath();
         if (string.IsNullOrEmpty(exePath)) return;
+        string workDir = Path.GetDirectoryName(exePath) ?? "";
 
-        int clampedDelay = Math.Clamp(delaySeconds, 0, 300);
-        string delayStr = $"0000:{clampedDelay:D2}";
-        string trArg = startMinimized ? $"'{exePath}' --minimized" : $"'{exePath}'";
-
-        // 1. Programador de Tareas de Windows con privilegios elevados (/rl highest)
-        // Permite que PowerMonitor inicie automáticamente con Windows como Administrador
-        // para acceder a sensores a nivel de kernel (WinRing0) sin saltar el cartel de UAC.
+        // 1. Programador de Tareas de Windows con XML completo y privilegios elevados (/rl highest)
+        // Permite ejecutar como Administrador sin UAC, funcionar en batería/solar, con WorkingDirectory correcto.
         try
         {
-            var psi = new ProcessStartInfo("schtasks.exe")
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-
             if (enable)
             {
+                int clampedDelay = Math.Clamp(delaySeconds, 0, 300);
+                // Si el retraso es 0 o 1, se abre de forma 100% instantánea al iniciar sesión
+                string delayXml = clampedDelay > 1 ? $"<Delay>PT{clampedDelay}S</Delay>" : "";
+                string args = startMinimized ? "--minimized" : "";
+
+                string taskXml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+  <RegistrationInfo>
+    <Author>PowerMonitor</Author>
+    <Description>Inicio automático de PowerMonitor con privilegios de administrador para acceso a sensores</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      {delayXml}
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id=""Author"">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context=""Author"">
+    <Exec>
+      <Command>{exePath}</Command>
+      <Arguments>{args}</Arguments>
+      <WorkingDirectory>{workDir}</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>";
+
+                string tmpXml = Path.Combine(Path.GetTempPath(), "PowerMonitor_Task.xml");
+                File.WriteAllText(tmpXml, taskXml, System.Text.Encoding.Unicode);
+
+                var psi = new ProcessStartInfo("schtasks.exe")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
                 psi.ArgumentList.Add("/create");
                 psi.ArgumentList.Add("/tn");
                 psi.ArgumentList.Add(TASK_NAME);
-                psi.ArgumentList.Add("/tr");
-                psi.ArgumentList.Add(trArg);
-                psi.ArgumentList.Add("/sc");
-                psi.ArgumentList.Add("onlogon");
-                if (clampedDelay > 0)
-                {
-                    psi.ArgumentList.Add("/delay");
-                    psi.ArgumentList.Add(delayStr);
-                }
-                psi.ArgumentList.Add("/rl");
-                psi.ArgumentList.Add("highest");
+                psi.ArgumentList.Add("/xml");
+                psi.ArgumentList.Add(tmpXml);
                 psi.ArgumentList.Add("/f");
+
+                using (var proc = Process.Start(psi))
+                {
+                    proc?.WaitForExit(4000);
+                }
+
+                try { File.Delete(tmpXml); } catch { }
             }
             else
             {
+                var psi = new ProcessStartInfo("schtasks.exe")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
                 psi.ArgumentList.Add("/delete");
                 psi.ArgumentList.Add("/tn");
                 psi.ArgumentList.Add(TASK_NAME);
                 psi.ArgumentList.Add("/f");
-            }
 
-            using var proc = Process.Start(psi);
-            proc?.WaitForExit(4000);
+                using var proc = Process.Start(psi);
+                proc?.WaitForExit(4000);
+            }
         }
         catch { }
 

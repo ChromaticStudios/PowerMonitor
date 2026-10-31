@@ -426,7 +426,7 @@
 
             <!-- Logo -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
-                <Image Source="/Assets/Power-Monitor-Logo.png" Width="18" Height="18" Margin="0,0,8,0"
+                <Image Source="/Assets/Power-Monitor-Logo.png" Width="22" Height="22" Margin="0,0,8,0"
                        RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                 <TextBlock Text="PowerMonitor" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource TxtPrimary}" VerticalAlignment="Center"/>
@@ -568,6 +568,26 @@
                           Margin="20,16,20,16">
                 <StackPanel>
 
+                    <!-- Banner Flotante de Aviso de Batería Crítica con Botón Cancelar -->
+                    <Border Background="#490202" BorderBrush="#f85149" BorderThickness="1" CornerRadius="6"
+                            Padding="14,10" Margin="0,0,0,12"
+                            Visibility="{Binding IsCriticalBatteryCountdownActive, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CriticalBatteryWarningText}" Foreground="#ff7b72" FontWeight="Bold" FontSize="12"/>
+                                <TextBlock Text="El sistema entrará en reposo para preservar las baterías y no dañar las celdas. Si estás usando la PC, pulsa cancelar."
+                                           Foreground="#f0883e" FontSize="10" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="✕ Cancelar (Posponer 10 min)"
+                                    Command="{Binding CancelCriticalBatteryCommand}"
+                                    Style="{StaticResource DangerBtn}" Padding="12,5" FontSize="11" Margin="10,0,0,0"/>
+                        </Grid>
+                    </Border>
+
                     <!-- Número de watts central -->
                     <StackPanel HorizontalAlignment="Center" Margin="0,0,0,16"
                                 Cursor="Hand" ToolTip="Clic para copiar consumo actual al portapapeles">
@@ -704,8 +724,13 @@
                                     <Border Background="#1f242c" CornerRadius="4" Padding="7,3" Margin="0,0,8,0">
                                         <TextBlock Text="{Binding SolarStatusTitle}" FontSize="11" FontWeight="Bold" Foreground="#E3B341"/>
                                     </Border>
-                                    <Border Background="#162b1d" CornerRadius="4" Padding="7,3" BorderBrush="#238636" BorderThickness="1">
+                                    <Border Background="#162b1d" CornerRadius="4" Padding="7,3" BorderBrush="#238636" BorderThickness="1" Margin="0,0,8,0">
                                         <TextBlock Text="{Binding SolarBalanceDisplay}" FontSize="10" FontWeight="SemiBold" Foreground="#3FB950"/>
+                                    </Border>
+                                    <Border Background="#1f242c" CornerRadius="4" Padding="7,3"
+                                            Visibility="{Binding WeatherAlertsEnabled, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="{Binding WeatherDescription}">
+                                        <TextBlock Text="{Binding WeatherBadgeText}" FontSize="10" FontWeight="SemiBold" Foreground="#58a6ff"/>
                                     </Border>
                                 </StackPanel>
                                 <TextBlock Text="{Binding SolarSavingsDisplay}" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -1716,15 +1741,43 @@
                                                        Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                         </StackPanel>
 
-                                        <CheckBox Content="🛡️ Auto-hibernar PC de forma segura si el banco de batería cae a nivel crítico"
-                                                  IsChecked="{Binding BatteryCriticalHibernateEnabled}" Margin="0,0,0,4"
-                                                  ToolTip="Protege la batería solar contra descarga profunda o apagado abrupto del inversor por bajo voltaje (UVLO), guardando el estado de todos los programas abiertos."/>
+                                        <CheckBox Content="🛡️ Suspender/Hibernar PC de forma segura si la batería solar cae a nivel crítico"
+                                                  IsChecked="{Binding BatteryCriticalActionEnabled}" Margin="0,0,0,4"
+                                                  ToolTip="Protege la batería solar contra descarga profunda o apagado abrupto del inversor (UVLO). Dará un aviso con cuenta regresiva en pantalla antes de actuar."/>
                                         <StackPanel Orientation="Horizontal" Margin="24,0,0,8"
-                                                    Visibility="{Binding BatteryCriticalHibernateEnabled, Converter={StaticResource BoolToVis}}">
-                                            <TextBox Style="{StaticResource DarkInput}" Width="50"
+                                                    Visibility="{Binding BatteryCriticalActionEnabled, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="Acción:" Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <ComboBox Width="140" Height="24" FontSize="11" SelectedValuePath="Tag" SelectedValue="{Binding BatteryCriticalAction, Mode=TwoWay}">
+                                                <ComboBoxItem Content="💤 Suspender (~1.5W)" Tag="Suspend"/>
+                                                <ComboBoxItem Content="❄️ Hibernar (0W)" Tag="Hibernate"/>
+                                            </ComboBox>
+                                            <TextBlock Text=" al llegar al " Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,6,0"/>
+                                            <TextBox Style="{StaticResource DarkInput}" Width="45"
                                                      Text="{Binding BatteryCriticalPercent, UpdateSourceTrigger=LostFocus}"/>
-                                            <TextBlock Text=" % de carga mínima para activar hibernación de emergencia"
-                                                       Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            <TextBlock Text=" % de carga (aviso de " Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            <TextBox Style="{StaticResource DarkInput}" Width="40"
+                                                     Text="{Binding BatteryCriticalCountdownSeconds, UpdateSourceTrigger=LostFocus}"/>
+                                            <TextBlock Text=" s)" Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <CheckBox Content="🎬 Bajar automáticamente a 'Equilibrado' al ver series/videos o en uso ligero"
+                                                  IsChecked="{Binding AutoDropToBalancedOnLowUsage}" Margin="0,0,0,8"
+                                                  ToolTip="Si tienes activo un plan de Alto Rendimiento pero estás viendo Netflix, VLC, YouTube o navegando ligero, baja a Equilibrado para que la CPU ahorre energía. En cuanto abras un juego, vuelve a Máximo Rendimiento."/>
+
+                                        <CheckBox Content="⛈️ Detección satelital de Tormentas y Días Nublados (Open-Meteo)"
+                                                  IsChecked="{Binding WeatherAlertsEnabled}" Margin="0,0,0,4"
+                                                  ToolTip="Consulta el pronóstico meteorológico satelital en tiempo real sin costo ni API key. Si detecta tormenta eléctrica o nubes densas, activa protocolo de protección."/>
+                                        <StackPanel Margin="24,0,0,8" Visibility="{Binding WeatherAlertsEnabled, Converter={StaticResource BoolToVis}}">
+                                            <CheckBox Content="⚡ Activar Modo Economizador automáticamente si hay tormenta eléctrica"
+                                                      IsChecked="{Binding StormAutoEcoEnabled}" Margin="0,0,0,6"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Coordenadas GPS:" Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox Style="{StaticResource DarkInput}" Width="65" ToolTip="Latitud (ej: -34.6037)" Text="{Binding WeatherLatitude, UpdateSourceTrigger=LostFocus}"/>
+                                                <TextBlock Text=" ," Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="2,0,2,0"/>
+                                                <TextBox Style="{StaticResource DarkInput}" Width="65" ToolTip="Longitud (ej: -58.3816)" Text="{Binding WeatherLongitude, UpdateSourceTrigger=LostFocus}"/>
+                                                <Button Content="🔄 Probar Clima" Command="{Binding RefreshWeatherCommand}" Style="{StaticResource ActionBtn}" Padding="6,2" FontSize="10" Margin="8,0,0,0"/>
+                                                <TextBlock Text="{Binding WeatherDescription}" Foreground="#58a6ff" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                            </StackPanel>
                                         </StackPanel>
 
                                         <CheckBox Content="Avisarme si la PC consume más de:"

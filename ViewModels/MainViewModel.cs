@@ -27,6 +27,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly DiscordRpcService _discord;
     private readonly RtssService _rtss = new();
     private readonly InverterWifiClient _inverterClient;
+
+    private readonly WeatherAlertService _weatherService;
+
+    private DateTime _criticalPostponedUntil = DateTime.MinValue;
+
+    private string _previousHighPerfPlanGuid = "";
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _statsTimer;
     private readonly string _configPath;
@@ -218,6 +224,29 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 getUptime: () => UptimeDisplay,
                 getTopProcess: () => TopProcessDisplay);
             _pipeServer.Start();
+        }
+
+        _weatherService = new WeatherAlertService();
+        _weatherService.WeatherUpdated += (s, snap) =>
+        {
+            WeatherBadgeText = snap.BadgeText;
+            WeatherDescription = snap.Description;
+            IsStormActive = snap.IsStorm;
+            if (snap.IsStorm && _config.StormAutoEcoEnabled && !IsEcoModeActive && !IsGamingActive)
+            {
+                PowerPlanService.EnableEcoMode(_config);
+                var (_, activeName) = PowerPlanService.GetActiveScheme();
+                CurrentPowerPlanName = activeName;
+                IsEcoModeActive = true;
+                ShowNotificationRequested?.Invoke(this, (
+                    "⛈️ Protocolo de Tormenta Solar",
+                    "Tormenta / nublado severo detectado. Modo Economizador activado para proteger las baterías.",
+                    true));
+            }
+        };
+        if (_config.WeatherAlertsEnabled)
+        {
+            _weatherService.Start(_config);
         }
     }
 
@@ -1165,17 +1194,109 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
 
 
-    public bool BatteryCriticalHibernateEnabled
-
+    public bool BatteryCriticalActionEnabled
     {
-
-        get => _config.BatteryCriticalHibernateEnabled;
-
-        set { _config.BatteryCriticalHibernateEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
-
+        get => _config.BatteryCriticalActionEnabled;
+        set { _config.BatteryCriticalActionEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
     }
 
+    public string BatteryCriticalAction
+    {
+        get => _config.BatteryCriticalAction;
+        set { _config.BatteryCriticalAction = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
 
+    public int BatteryCriticalCountdownSeconds
+    {
+        get => _config.BatteryCriticalCountdownSeconds;
+        set { _config.BatteryCriticalCountdownSeconds = Math.Clamp(value, 5, 120); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    private bool _isCriticalBatteryCountdownActive;
+    public bool IsCriticalBatteryCountdownActive
+    {
+        get => _isCriticalBatteryCountdownActive;
+        set => Set(ref _isCriticalBatteryCountdownActive, value);
+    }
+
+    private int _criticalBatteryCountdownRemaining = 30;
+    public int CriticalBatteryCountdownRemaining
+    {
+        get => _criticalBatteryCountdownRemaining;
+        set => Set(ref _criticalBatteryCountdownRemaining, value);
+    }
+
+    private string _criticalBatteryWarningText = "";
+    public string CriticalBatteryWarningText
+    {
+        get => _criticalBatteryWarningText;
+        set => Set(ref _criticalBatteryWarningText, value);
+    }
+
+    public RelayCommand CancelCriticalBatteryCommand { get; private set; } = null!;
+
+    public bool AutoDropToBalancedOnLowUsage
+    {
+        get => _config.AutoDropToBalancedOnLowUsage;
+        set { _config.AutoDropToBalancedOnLowUsage = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public bool WeatherAlertsEnabled
+    {
+        get => _config.WeatherAlertsEnabled;
+        set
+        {
+            if (_config.WeatherAlertsEnabled != value)
+            {
+                _config.WeatherAlertsEnabled = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                if (value) _weatherService.Start(_config);
+                else _weatherService.Stop();
+            }
+        }
+    }
+
+    public double WeatherLatitude
+    {
+        get => _config.WeatherLatitude;
+        set { _config.WeatherLatitude = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public double WeatherLongitude
+    {
+        get => _config.WeatherLongitude;
+        set { _config.WeatherLongitude = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public bool StormAutoEcoEnabled
+    {
+        get => _config.StormAutoEcoEnabled;
+        set { _config.StormAutoEcoEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    private string _weatherBadgeText = "☀️ Clima Despejado";
+    public string WeatherBadgeText
+    {
+        get => _weatherBadgeText;
+        set => Set(ref _weatherBadgeText, value);
+    }
+
+    private string _weatherDescription = "Cielo despejado sin riesgo de tormentas";
+    public string WeatherDescription
+    {
+        get => _weatherDescription;
+        set => Set(ref _weatherDescription, value);
+    }
+
+    private bool _isStormActive;
+    public bool IsStormActive
+    {
+        get => _isStormActive;
+        set => Set(ref _isStormActive, value);
+    }
+
+    public RelayCommand RefreshWeatherCommand { get; private set; } = null!;
 
     public float BatteryCriticalPercent
 
@@ -1588,7 +1709,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private bool _hasTurnedOffScreenForIdle = false;
 
-    private bool _hasWarnedCriticalBattery = false;
     private int? _originalRefreshRateBeforeIdle = null;
     private string? _originalPlanGuidBeforeIdle = null;
     private string _newCustomGameName = "";
@@ -2114,27 +2234,78 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 }
             }
 
-            if (_config.BatteryCriticalHibernateEnabled && _config.CurrentBatteryPercent <= _config.BatteryCriticalPercent && !_hasWarnedCriticalBattery)
+            // 🛡️ Batería Crítica: Cuenta regresiva visual con opción de cancelar antes de suspender
+            if (_config.BatteryCriticalActionEnabled && _config.CurrentBatteryPercent <= _config.BatteryCriticalPercent)
             {
-                _hasWarnedCriticalBattery = true;
-                ShowNotificationRequested?.Invoke(this, (
-                    "⚠️ Batería Solar Crítica",
-                    $"La batería cayó al {_config.CurrentBatteryPercent:F0}% (umbral: {_config.BatteryCriticalPercent:F0}%). Hibernando el equipo para proteger las celdas...",
-                    true));
-
-                _ = Task.Run(async () =>
+                if (DateTime.UtcNow > _criticalPostponedUntil)
                 {
-                    await Task.Delay(5000);
-                    try
+                    if (!IsCriticalBatteryCountdownActive)
                     {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/h") { CreateNoWindow = true, UseShellExecute = false });
+                        IsCriticalBatteryCountdownActive = true;
+                        CriticalBatteryCountdownRemaining = Math.Max(5, _config.BatteryCriticalCountdownSeconds);
+                        string accionStr = _config.BatteryCriticalAction == "Hibernate" ? "hibernará" : "suspenderá";
+                        CriticalBatteryWarningText = $"⚠️ BATERÍA CRÍTICA ({_config.CurrentBatteryPercent:F0}%). El equipo se {accionStr} en {CriticalBatteryCountdownRemaining}s para proteger las celdas.";
                     }
-                    catch { }
-                });
+                    else
+                    {
+                        CriticalBatteryCountdownRemaining--;
+                        string accionStr = _config.BatteryCriticalAction == "Hibernate" ? "hibernará" : "suspenderá";
+                        CriticalBatteryWarningText = $"⚠️ BATERÍA CRÍTICA ({_config.CurrentBatteryPercent:F0}%). El equipo se {accionStr} en {CriticalBatteryCountdownRemaining}s para proteger las celdas.";
+                        if (CriticalBatteryCountdownRemaining <= 0)
+                        {
+                            IsCriticalBatteryCountdownActive = false;
+                            _criticalPostponedUntil = DateTime.UtcNow.AddMinutes(5);
+                            if (_config.BatteryCriticalAction == "Hibernate")
+                            {
+                                PowerPlanService.HibernateSystem();
+                            }
+                            else
+                            {
+                                PowerPlanService.SuspendSystem();
+                            }
+                        }
+                    }
+                }
             }
-            else if (_config.CurrentBatteryPercent > _config.BatteryCriticalPercent + 5f)
+            else
             {
-                _hasWarnedCriticalBattery = false;
+                if (IsCriticalBatteryCountdownActive)
+                {
+                    IsCriticalBatteryCountdownActive = false;
+                }
+            }
+
+            // 🎬 Detección inteligente de Series / Películas / Uso Ligero -> Bajar a Equilibrado
+            if (_config.AutoDropToBalancedOnLowUsage && !IsGamingActive)
+            {
+                bool isMedia = _procWatcher.IsMediaActive;
+                bool isLightUsage = snap.TotalWatts < 65f && (snap.CpuWatts ?? 0f) < 30f;
+
+                if (isMedia || isLightUsage)
+                {
+                    var (curGuid, _) = PowerPlanService.GetActiveScheme();
+                    if (curGuid == PowerPlanService.GUID_HIGH_PERF || curGuid == PowerPlanService.GUID_ULTIMATE_PERF)
+                    {
+                        _previousHighPerfPlanGuid = curGuid.ToString();
+                        PowerPlanService.SetScheme(PowerPlanService.GUID_BALANCED);
+                        var (_, newName) = PowerPlanService.GetActiveScheme();
+                        CurrentPowerPlanName = newName;
+                    }
+                }
+                else if (!string.IsNullOrEmpty(_previousHighPerfPlanGuid))
+                {
+                    PowerPlanService.SetScheme(_previousHighPerfPlanGuid);
+                    _previousHighPerfPlanGuid = "";
+                    var (_, restoredName) = PowerPlanService.GetActiveScheme();
+                    CurrentPowerPlanName = restoredName;
+                }
+            }
+            else if (IsGamingActive && !string.IsNullOrEmpty(_previousHighPerfPlanGuid))
+            {
+                PowerPlanService.SetScheme(_previousHighPerfPlanGuid);
+                _previousHighPerfPlanGuid = "";
+                var (_, restoredName) = PowerPlanService.GetActiveScheme();
+                CurrentPowerPlanName = restoredName;
             }
 
             CheckAlert(snap.TotalWatts);
@@ -2933,5 +3104,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _discord.Dispose();
         _rtss.Dispose();
         _inverterClient.Dispose();
+
+        _weatherService.Dispose();
     }
 }

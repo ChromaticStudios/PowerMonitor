@@ -19,6 +19,7 @@ BuildTest/
 *.wixpdb
 
 ## Binary installers (upload to GitHub Releases instead)
+*.msi
 installer/*.msi
 installer/*.cab
 installer/*.wixobj
