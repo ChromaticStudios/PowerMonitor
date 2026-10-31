@@ -499,7 +499,18 @@
                 <!-- Plan de energía activo arriba a la derecha (configurable) -->
                 <Button Command="{Binding ToggleEcoModeCommand}" Margin="0,0,8,0" VerticalAlignment="Center"
                         Visibility="{Binding ShowTitleBarPowerPlan, Converter={StaticResource BoolToVis}}"
-                        ToolTip="Plan de energía activo de Windows. Clic para alternar Modo Eco">
+                        ToolTip="Plan de energía activo de Windows. Clic para alternar Modo Eco | Clic derecho para cambiar a cualquier plan instalado">
+                    <Button.ContextMenu>
+                        <ContextMenu ItemsSource="{Binding InstalledPowerPlans}">
+                            <ContextMenu.ItemContainerStyle>
+                                <Style TargetType="MenuItem">
+                                    <Setter Property="Header" Value="{Binding DisplayName}"/>
+                                    <Setter Property="Command" Value="{Binding DataContext.SwitchPowerPlanCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    <Setter Property="CommandParameter" Value="{Binding}"/>
+                                </Style>
+                            </ContextMenu.ItemContainerStyle>
+                        </ContextMenu>
+                    </Button.ContextMenu>
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource ActionBtn}">
                             <Setter Property="Content" Value="{Binding CurrentPowerPlanName, StringFormat='⚡ {0}'}"/>
@@ -718,9 +729,15 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="PLAN DE ENERGÍA:" FontSize="10" Foreground="{DynamicResource TxtMuted}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding CurrentPowerPlanName}" FontSize="11" Foreground="{DynamicResource TxtPrimary}" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="PLAN DE ENERGÍA:" FontSize="10" Foreground="{DynamicResource TxtMuted}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <ComboBox Style="{StaticResource DarkComboBox}"
+                                                      ItemsSource="{Binding InstalledPowerPlans}"
+                                                      SelectedValuePath="GuidString"
+                                                      SelectedValue="{Binding SelectedPowerPlanGuid, Mode=TwoWay}"
+                                                      DisplayMemberPath="DisplayName"
+                                                      Height="24" FontSize="11" MinWidth="180"
+                                                      ToolTip="Planes de energía reales y personalizados detectados en este Windows. Clic para aplicar al instante."/>
                                         </StackPanel>
                                         <TextBlock Text="{Binding EnergyVampireNotice}"
                                                    Visibility="{Binding HasEnergyVampireNotice, Converter={StaticResource BoolToVis}}"
@@ -1699,9 +1716,9 @@
                                                         <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="65"/>
                                                         <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="120"/>
+                                                        <ColumnDefinition Width="155"/>
                                                         <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="50"/>
+                                                        <ColumnDefinition Width="110"/>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
@@ -1710,13 +1727,19 @@
                                                     <TextBlock Grid.Column="2" Text=" Plan:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,4,0"/>
                                                     <ComboBox Grid.Column="3" Style="{StaticResource DarkComboBox}"
                                                               ItemsSource="{Binding DataContext.InstalledPowerPlans, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                              SelectedValuePath="Name"
-                                                              SelectedValue="{Binding PlanType, Mode=TwoWay}"
-                                                              DisplayMemberPath="Name"
+                                                              SelectedValuePath="GuidString"
+                                                              SelectedValue="{Binding PlanGuid, Mode=TwoWay}"
+                                                              DisplayMemberPath="DisplayName"
                                                               Height="24" FontSize="11"
-                                                              ToolTip="Planes de energía reales detectados en este Windows"/>
+                                                              ToolTip="Planes de energía reales y personalizados detectados en este Windows"/>
                                                     <TextBlock Grid.Column="4" Text=" Hz:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,4,0"/>
-                                                    <TextBox Grid.Column="5" Style="{StaticResource DarkInput}" Text="{Binding TargetHz, UpdateSourceTrigger=LostFocus, TargetNullValue=''}" FontSize="11" Height="24" ToolTip="Frecuencia Hz opcional (ej: 60, 75, 144) o vacío"/>
+                                                    <ComboBox Grid.Column="5" Style="{StaticResource DarkComboBox}"
+                                                              ItemsSource="{Binding DataContext.AvailableRefreshRateOptions, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                              SelectedValuePath="Hz"
+                                                              SelectedValue="{Binding TargetHz, Mode=TwoWay}"
+                                                              DisplayMemberPath="Display"
+                                                              Height="24" FontSize="11"
+                                                              ToolTip="Tasa de refresco real soportada por el monitor conectado"/>
                                                     <TextBox Grid.Column="6" Style="{StaticResource DarkInput}" Text="{Binding Label, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24" Margin="8,0,8,0" ToolTip="Etiqueta descriptiva"/>
                                                     <Button Grid.Column="7" Content="✕" Width="22" Height="22" FontSize="10" Style="{StaticResource ActionBtn}"
                                                             Padding="0" Foreground="#f85149"
@@ -1774,12 +1797,18 @@
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="65"/>
+                                        <ColumnDefinition Width="130"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="Bajar tasa de refresco a:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding IdleTargetHz, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
-                                    <TextBlock Grid.Column="2" Text=" Hz (o mínima soportada por el monitor)" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBox}"
+                                              ItemsSource="{Binding SupportedRefreshRateOptions}"
+                                              SelectedValuePath="Hz"
+                                              SelectedValue="{Binding IdleTargetHz, Mode=TwoWay}"
+                                              DisplayMemberPath="Display"
+                                              Height="24" FontSize="11"
+                                              ToolTip="Tasa de refresco real soportada por el monitor"/>
+                                    <TextBlock Grid.Column="2" Text=" (mínima soportada por el monitor para reposo)" Foreground="{StaticResource TxtMuted}" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </Grid>
 
                                 <CheckBox Content="🌿 Cambiar automáticamente a plan Economizador (Hiper-Eco)"

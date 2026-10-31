@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -382,13 +384,47 @@ public class MonitorConfig
     }
 }
 
-public class PowerPlanScheduleRule
+public class PowerPlanScheduleRule : INotifyPropertyChanged
 {
-    public string StartTime { get; set; } = "00:00"; // Formato "HH:mm" (ej: "09:00")
-    public string PlanType { get; set; } = "Balanced"; // "Eco", "Balanced", "High", "Ultimate"
-    public string PlanGuid { get; set; } = ""; // GUID exacto del plan en Windows
-    public string Label { get; set; } = "";
-    public int? TargetHz { get; set; } = null; // Frecuencia de refresco opcional (ej: 60, 75, 144)
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    private string _startTime = "00:00";
+    public string StartTime
+    {
+        get => _startTime;
+        set { if (_startTime != value) { _startTime = value; OnPropertyChanged(); } }
+    }
+
+    private string _planType = "Balanced";
+    public string PlanType
+    {
+        get => _planType;
+        set { if (_planType != value) { _planType = value; OnPropertyChanged(); } }
+    }
+
+    private string _planGuid = "";
+    public string PlanGuid
+    {
+        get => _planGuid;
+        set { if (_planGuid != value) { _planGuid = value; OnPropertyChanged(); } }
+    }
+
+    private string _label = "";
+    public string Label
+    {
+        get => _label;
+        set { if (_label != value) { _label = value; OnPropertyChanged(); } }
+    }
+
+    private int? _targetHz = null;
+    public int? TargetHz
+    {
+        get => _targetHz;
+        set { if (_targetHz != value) { _targetHz = value; OnPropertyChanged(); } }
+    }
 
     public TimeSpan GetTimeOfDay()
     {

@@ -124,11 +124,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         };
         if (config.InverterWifiEnabled) _inverterClient.Start();
 
-        if (config.PowerPlanSchedules != null)
-        {
-            foreach (var rule in config.PowerPlanSchedules)
-                PowerPlanSchedules.Add(rule);
-        }
+        // Las reglas se inicializan más abajo tras escanear los planes reales instalados
 
         if (config.CustomGameExecutables != null)
         {
@@ -160,9 +156,39 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             InstalledPowerPlans.Add(scheme);
         }
 
-        var (_, initPlanName) = PowerPlanService.GetActiveScheme();
+        AvailableRefreshRateOptions.Clear();
+        foreach (var opt in DisplayRefreshService.GetSupportedRefreshRateOptions(includeNoChange: true))
+            AvailableRefreshRateOptions.Add(opt);
+
+        SupportedRefreshRateOptions.Clear();
+        foreach (var opt in DisplayRefreshService.GetSupportedRefreshRateOptions(includeNoChange: false))
+            SupportedRefreshRateOptions.Add(opt);
+
+        if (config.PowerPlanSchedules != null)
+        {
+            foreach (var rule in config.PowerPlanSchedules)
+            {
+                if (string.IsNullOrWhiteSpace(rule.PlanGuid) || !InstalledPowerPlans.Any(p => p.GuidString.Equals(rule.PlanGuid, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var resolved = PowerPlanScheduler.ResolveGuid(rule);
+                    rule.PlanGuid = resolved.ToString();
+                    var match = InstalledPowerPlans.FirstOrDefault(p => p.Guid == resolved);
+                    if (match != null) rule.PlanType = match.Name;
+                }
+                PowerPlanSchedules.Add(rule);
+            }
+        }
+
+        var (initGuid, initPlanName) = PowerPlanService.GetActiveScheme();
         _currentPowerPlanName = initPlanName;
+        _selectedPowerPlanGuid = initGuid.ToString();
         _isEcoModeActive = PowerPlanService.IsEcoModeActive();
+
+        if (SupportedRefreshRates.Count > 0 && !SupportedRefreshRates.Contains(_config.IdleTargetHz))
+        {
+            _config.IdleTargetHz = SupportedRefreshRates[0];
+            OnPropertyChanged(nameof(IdleTargetHz));
+        }
 
         BuildChartSeries();
         BuildCommands();
@@ -864,6 +890,28 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public ObservableCollection<PowerPlanScheduleRule> PowerPlanSchedules { get; } = new();
     public ObservableCollection<PowerSchemeInfo> InstalledPowerPlans { get; } = new();
+    public ObservableCollection<RefreshRateOption> AvailableRefreshRateOptions { get; } = new();
+    public ObservableCollection<RefreshRateOption> SupportedRefreshRateOptions { get; } = new();
+
+    private string _selectedPowerPlanGuid = "";
+    public string SelectedPowerPlanGuid
+    {
+        get => _selectedPowerPlanGuid;
+        set
+        {
+            if (Set(ref _selectedPowerPlanGuid, value) && !string.IsNullOrEmpty(value) && Guid.TryParse(value, out var g))
+            {
+                _manualEcoOverride = true;
+                PowerPlanService.SetScheme(g);
+                var (_, name) = PowerPlanService.GetActiveScheme();
+                CurrentPowerPlanName = name;
+                IsEcoModeActive = PowerPlanService.IsEcoModeActive();
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    public RelayCommand SwitchPowerPlanCommand { get; private set; } = null!;
 
     public bool ShowTitleBarPowerPlan
     {
@@ -1529,9 +1577,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         });
 
+        SwitchPowerPlanCommand = new RelayCommand(p =>
+        {
+            Guid targetGuid = Guid.Empty;
+            if (p is PowerSchemeInfo psi) targetGuid = psi.Guid;
+            else if (p is Guid g) targetGuid = g;
+            else if (p is string s && Guid.TryParse(s, out var parsed)) targetGuid = parsed;
+
+            if (targetGuid != Guid.Empty)
+            {
+                _manualEcoOverride = true;
+                PowerPlanService.SetScheme(targetGuid);
+                var (activeGuid, name) = PowerPlanService.GetActiveScheme();
+                CurrentPowerPlanName = name;
+                _selectedPowerPlanGuid = activeGuid.ToString();
+                OnPropertyChanged(nameof(SelectedPowerPlanGuid));
+                IsEcoModeActive = PowerPlanService.IsEcoModeActive();
+                _config.Save(_configPath);
+            }
+        });
+
         AddScheduleRuleCommand = new RelayCommand(p =>
         {
-            var rule = p as PowerPlanScheduleRule ?? new PowerPlanScheduleRule { StartTime = "12:00", PlanType = "Balanced", Label = "Horario mediodía" };
+            var defaultScheme = InstalledPowerPlans.FirstOrDefault(s => s.Guid == PowerPlanService.GUID_BALANCED) 
+                                ?? InstalledPowerPlans.FirstOrDefault();
+            var defaultGuid = defaultScheme?.GuidString ?? PowerPlanService.GUID_BALANCED.ToString();
+            var defaultName = defaultScheme?.Name ?? "Equilibrado";
+            var rule = p as PowerPlanScheduleRule ?? new PowerPlanScheduleRule
+            {
+                StartTime = "12:00",
+                PlanGuid = defaultGuid,
+                PlanType = defaultName,
+                Label = "Horario mediodía",
+                TargetHz = null
+            };
             PowerPlanSchedules.Add(rule);
             _config.PowerPlanSchedules = PowerPlanSchedules.ToList();
             _config.Save(_configPath);
@@ -1949,8 +2028,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         RefreshCost();
 
-        var (_, activePlanName) = PowerPlanService.GetActiveScheme();
+        var (activeGuid, activePlanName) = PowerPlanService.GetActiveScheme();
         CurrentPowerPlanName = activePlanName;
+        string activeGuidStr = activeGuid.ToString();
+        if (_selectedPowerPlanGuid != activeGuidStr)
+        {
+            _selectedPowerPlanGuid = activeGuidStr;
+            OnPropertyChanged(nameof(SelectedPowerPlanGuid));
+        }
         IsEcoModeActive = PowerPlanService.IsEcoModeActive();
 
         if (!_manualEcoOverride && _config.AutoEcoSolarEnabled)

@@ -1,13 +1,31 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using PowerMonitor.Config;
 
 namespace PowerMonitor.Services;
 
-public readonly record struct PowerSchemeInfo(Guid Guid, string Name)
+public class PowerSchemeInfo
 {
-    public override string ToString() => Name;
+    public Guid Guid { get; set; }
+    public string GuidString => Guid.ToString();
+    public string Name { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public bool IsActive { get; set; }
+
+    public PowerSchemeInfo() { }
+
+    public PowerSchemeInfo(Guid guid, string name, string? displayName = null, bool isActive = false)
+    {
+        Guid = guid;
+        Name = name;
+        DisplayName = displayName ?? name;
+        IsActive = isActive;
+    }
+
+    public override string ToString() => DisplayName;
 }
 
 public static class PowerPlanService
@@ -36,13 +54,13 @@ public static class PowerPlanService
         [Out] byte[] buffer,
         ref uint bufferSize);
 
-    [DllImport("powrprof.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("powrprof.dll", SetLastError = true)]
     private static extern uint PowerReadFriendlyName(
         IntPtr rootPowerKey,
         ref Guid schemeGuid,
         IntPtr subGroupOfPowerSettingsGuid,
         IntPtr powerSettingGuid,
-        [Out] char[] buffer,
+        [Out] byte[] buffer,
         ref uint bufferSize);
 
     [DllImport("kernel32.dll", SetLastError = false)]
@@ -68,7 +86,7 @@ public static class PowerPlanService
 
     public static List<PowerSchemeInfo> GetInstalledSchemes()
     {
-        var list = new List<PowerSchemeInfo>();
+        var rawList = new List<(Guid Guid, string Name)>();
         try
         {
             uint index = 0;
@@ -81,34 +99,89 @@ public static class PowerPlanService
 
                 Guid g = new Guid(guidBuf);
                 string name = GetSchemeFriendlyName(g);
-                list.Add(new PowerSchemeInfo(g, name));
+                rawList.Add((g, name));
                 index++;
             }
         }
         catch { }
 
-        if (list.Count == 0)
+        if (rawList.Count == 0)
         {
-            list.Add(new PowerSchemeInfo(GUID_POWER_SAVER, "Economizador"));
-            list.Add(new PowerSchemeInfo(GUID_BALANCED, "Equilibrado"));
-            list.Add(new PowerSchemeInfo(GUID_HIGH_PERF, "Alto rendimiento"));
+            rawList.Add((GUID_POWER_SAVER, "Economizador"));
+            rawList.Add((GUID_BALANCED, "Equilibrado"));
+            rawList.Add((GUID_HIGH_PERF, "Alto rendimiento"));
         }
 
-        return list;
+        var (activeGuid, _) = GetActiveScheme();
+
+        // Detectar nombres duplicados para desambiguar con su GUID
+        var nameCounts = rawList.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var result = new List<PowerSchemeInfo>();
+        foreach (var (guid, name) in rawList)
+        {
+            string icon = GetPlanIcon(name, guid);
+            string display;
+            if (nameCounts.TryGetValue(name, out int count) && count > 1)
+            {
+                string shortGuid = guid.ToString().Substring(0, 8);
+                display = $"{icon} {name} ({shortGuid})";
+            }
+            else
+            {
+                display = $"{icon} {name}";
+            }
+
+            result.Add(new PowerSchemeInfo(guid, name, display, guid == activeGuid));
+        }
+
+        return result;
+    }
+
+    public static string GetPlanIcon(string name, Guid guid)
+    {
+        if (guid == GUID_POWER_SAVER || name.Contains("Economizador", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Saver", StringComparison.OrdinalIgnoreCase) || name.Contains("Ahorro", StringComparison.OrdinalIgnoreCase))
+            return "🌿";
+
+        if (guid == GUID_BALANCED || name.Contains("Equilibrado", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Balanced", StringComparison.OrdinalIgnoreCase))
+            return "⚖️";
+
+        if (guid == GUID_ULTIMATE_PERF || name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Máximo", StringComparison.OrdinalIgnoreCase) || name.Contains("Maximo", StringComparison.OrdinalIgnoreCase))
+            return "🚀";
+
+        return "⚡";
     }
 
     public static string GetSchemeFriendlyName(Guid schemeGuid)
     {
         try
         {
-            uint bufferSize = 256;
-            char[] buffer = new char[256];
+            uint bufferSize = 1024;
+            byte[] buffer = new byte[1024];
             uint res = PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, buffer, ref bufferSize);
             if (res == 0 && bufferSize > 0)
             {
-                string readName = new string(buffer, 0, (int)(bufferSize / sizeof(char))).TrimEnd('\0', ' ');
+                string readName = Encoding.Unicode.GetString(buffer, 0, (int)bufferSize).TrimEnd('\0', ' ');
                 if (!string.IsNullOrWhiteSpace(readName))
                     return readName;
+            }
+        }
+        catch { }
+
+        // Fallback al registro de Windows si powrprof no leyó el nombre de un plan custom
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                $@"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\{schemeGuid}");
+            if (key != null)
+            {
+                var val = key.GetValue("FriendlyName") as string;
+                if (!string.IsNullOrWhiteSpace(val))
+                    return val.Trim();
             }
         }
         catch { }
@@ -118,7 +191,7 @@ public static class PowerPlanService
         if (schemeGuid == GUID_HIGH_PERF) return "Alto rendimiento";
         if (schemeGuid == GUID_ULTIMATE_PERF) return "Ultimate Performance";
 
-        return "Plan de Energía";
+        return $"Plan ({schemeGuid.ToString().Substring(0, 8)})";
     }
 
     public static bool IsEcoModeActive()
@@ -154,11 +227,12 @@ public static class PowerPlanService
         if (Guid.TryParse(guidOrName, out var g))
             return SetScheme(g);
 
-        // Buscar coincidencia por nombre en los planes reales instalados
+        // Buscar coincidencia por nombre o GUID en los planes reales instalados
         var schemes = GetInstalledSchemes();
         foreach (var s in schemes)
         {
-            if (s.Name.Equals(guidOrName, StringComparison.OrdinalIgnoreCase))
+            if (s.Name.Equals(guidOrName, StringComparison.OrdinalIgnoreCase) ||
+                s.DisplayName.Equals(guidOrName, StringComparison.OrdinalIgnoreCase))
                 return SetScheme(s.Guid);
         }
 

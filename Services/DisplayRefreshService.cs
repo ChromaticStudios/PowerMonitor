@@ -9,6 +9,13 @@ namespace PowerMonitor.Services;
 /// Permite reducir la frecuencia de refresco a bajo consumo (ej: 60Hz o mínima soportada) durante inactividad,
 /// y restaurarla instantáneamente al mover el mouse o tocar el teclado.
 /// </summary>
+public class RefreshRateOption
+{
+    public int? Hz { get; set; }
+    public string Display { get; set; } = "";
+    public override string ToString() => Display;
+}
+
 public static class DisplayRefreshService
 {
     private const int ENUM_CURRENT_SETTINGS = -1;
@@ -112,6 +119,37 @@ public static class DisplayRefreshService
 
         if (rates.Count == 0) rates.Add(60);
         return new List<int>(rates);
+    }
+
+    public static List<RefreshRateOption> GetSupportedRefreshRateOptions(bool includeNoChange = false)
+    {
+        var result = new List<RefreshRateOption>();
+        if (includeNoChange)
+        {
+            result.Add(new RefreshRateOption { Hz = null, Display = "— Sin cambio —" });
+        }
+
+        var rates = GetSupportedRefreshRates();
+        int min = rates.Count > 0 ? rates[0] : 60;
+        int max = rates.Count > 0 ? rates[^1] : 60;
+
+        foreach (var r in rates)
+        {
+            string suffix = "";
+            if (rates.Count > 1)
+            {
+                if (r == min) suffix = " (Ahorro)";
+                else if (r == max) suffix = " (Fluidez)";
+            }
+
+            result.Add(new RefreshRateOption
+            {
+                Hz = r,
+                Display = $"{r} Hz{suffix}"
+            });
+        }
+
+        return result;
     }
 
     public static bool SetRefreshRate(int targetHz)
