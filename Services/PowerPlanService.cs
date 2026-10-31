@@ -36,7 +36,34 @@ public static class PowerPlanService
     public static readonly Guid GUID_HIGH_PERF        = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"); // Alto rendimiento
     public static readonly Guid GUID_ULTIMATE_PERF    = new("e9a42b02-d5df-448d-aa00-03f14749eb61"); // Máximo rendimiento
 
-    private const uint ACCESS_SCHEME = 16;
+    private const uint ACCESS_SCHEME = 16;
+
+    private static readonly Guid GUID_PROCESSOR_SETTINGS_SUBGROUP = new("54533251-82be-4824-96c1-47b60b740d00");
+    private static readonly Guid GUID_PROCESSOR_THROTTLE_MAX       = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerWriteACValueIndex(
+        IntPtr RootPowerKey,
+        ref Guid SchemeGuid,
+        ref Guid SubGroupOfPowerSettingsGuid,
+        ref Guid PowerSettingGuid,
+        uint AcValueIndex);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerWriteDCValueIndex(
+        IntPtr RootPowerKey,
+        ref Guid SchemeGuid,
+        ref Guid SubGroupOfPowerSettingsGuid,
+        ref Guid PowerSettingGuid,
+        uint DcValueIndex);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadACValueIndex(
+        IntPtr RootPowerKey,
+        ref Guid SchemeGuid,
+        ref Guid SubGroupOfPowerSettingsGuid,
+        ref Guid PowerSettingGuid,
+        out uint AcValueIndex);
 
     [DllImport("powrprof.dll", SetLastError = true)]
     private static extern uint PowerGetActiveScheme(IntPtr userRootPowerKey, out IntPtr pActivePolicyGuid);
@@ -242,6 +269,42 @@ public static class PowerPlanService
     public static bool SetActiveScheme(string guidString) => SetScheme(guidString);
     public static bool SetActiveScheme(Guid guid) => SetScheme(guid);
 
+    public static uint GetMaxCpuThrottle()
+    {
+        try
+        {
+            var (activeGuid, _) = GetActiveScheme();
+            Guid subGroup = GUID_PROCESSOR_SETTINGS_SUBGROUP;
+            Guid throttleSetting = GUID_PROCESSOR_THROTTLE_MAX;
+            if (PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref throttleSetting, out uint val) == 0)
+            {
+                return val;
+            }
+        }
+        catch { }
+        return 100;
+    }
+
+    public static bool SetMaxCpuThrottle(uint percent)
+    {
+        try
+        {
+            var (activeGuid, _) = GetActiveScheme();
+            Guid subGroup = GUID_PROCESSOR_SETTINGS_SUBGROUP;
+            Guid throttleSetting = GUID_PROCESSOR_THROTTLE_MAX;
+            uint p = Math.Clamp(percent, 5u, 100u);
+
+            uint r1 = PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref throttleSetting, p);
+            uint r2 = PowerWriteDCValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref throttleSetting, p);
+            PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
+            return r1 == 0 && r2 == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool EnableEcoMode(MonitorConfig config)
     {
         var (currentGuid, _) = GetActiveScheme();
@@ -250,11 +313,20 @@ public static class PowerPlanService
             config.PreviousPowerSchemeGuid = currentGuid.ToString();
         }
 
-        return SetScheme(GUID_POWER_SAVER);
+        bool ok = SetScheme(GUID_POWER_SAVER);
+        if (config.EcoCapCpuBoostEnabled)
+        {
+            // Limitar CPU al 99% para apagar Intel Turbo Boost / AMD Precision Boost y recortar 20W-40W
+            SetMaxCpuThrottle(99);
+        }
+        return ok;
     }
 
     public static bool DisableEcoMode(MonitorConfig config)
     {
+        // Restaurar estado máximo de procesador al 100% para rearmar Turbo Boost completo
+        SetMaxCpuThrottle(100);
+
         if (!string.IsNullOrWhiteSpace(config.PreviousPowerSchemeGuid) &&
             Guid.TryParse(config.PreviousPowerSchemeGuid, out var prevGuid))
         {

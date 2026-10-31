@@ -169,8 +169,11 @@ public class MonitorConfig
 
     // ── Modo Eco Solar & Ahorro Extremo (0.3.0) ─────────────────────────────
     public bool AutoEcoSolarEnabled { get; set; } = false; // Cambiar a Economizador automáticamente fuera de sol o en batería
+    public bool EcoCapCpuBoostEnabled { get; set; } = true; // Limitar CPU al 99% en modo Eco (desactivar Turbo Boost para recortar 20-40W)
     public string PreviousPowerSchemeGuid { get; set; } = "";
     public string PreviousPowerSchemeName { get; set; } = "";
+    public bool BatteryCriticalHibernateEnabled { get; set; } = false; // Hibernar de forma segura si la batería cae al umbral crítico
+    public float BatteryCriticalPercent { get; set; } = 15f; // Umbral crítico de batería (%)
 
     // ── Gestión de Procesos & Boost Gamer (0.3.0) ───────────────────────────
     public bool GamePriorityBoostEnabled { get; set; } = true; // Subir prioridad automáticamente a juegos

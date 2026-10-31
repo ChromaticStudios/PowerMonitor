@@ -650,7 +650,7 @@
                                            HorizontalAlignment="Right" FontSize="11"
                                            Foreground="{StaticResource AccBlue}" FontWeight="SemiBold"/>
                             </Grid>
-                            <UniformGrid Columns="5">
+                            <UniformGrid Rows="1">
                                 <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
                                     <StackPanel>
                                         <TextBlock Text="&#x1F9E0; RAM" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
@@ -675,10 +675,17 @@
                                         <TextBlock Text="{Binding UsbDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
+                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" Margin="0,0,6,0" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1">
                                     <StackPanel>
                                         <TextBlock Text="&#x1F4E1; I/O Red" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
                                         <TextBlock Text="{Binding MiscDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource BgMain}" CornerRadius="6" Padding="8,6" BorderBrush="{DynamicResource BgBorder}" BorderThickness="1"
+                                        Visibility="{Binding HasMonitorInBasal, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel>
+                                        <TextBlock Text="&#x1F5A5; Monitor" FontSize="10" Foreground="{DynamicResource TxtMuted}"/>
+                                        <TextBlock Text="{Binding MonitorDisplay}" FontSize="13" Foreground="{DynamicResource TxtPrimary}" FontWeight="Light" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </UniformGrid>
@@ -733,6 +740,7 @@
                                         <Button Content="25%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="25" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0"/>
                                         <Button Content="50%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="50" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0"/>
                                         <Button Content="75%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="75" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0"/>
+                                        <Button Content="85%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="85" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0" ToolTip="Carga óptima de preservación de celdas (80-90%)"/>
                                         <Button Content="100%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="100" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9"/>
                                     </StackPanel>
                                 </StackPanel>
@@ -1692,6 +1700,32 @@
                                         <CheckBox Content="🌿 Cambiar automáticamente a 'Modo Economizador' de noche o en batería"
                                                   IsChecked="{Binding AutoEcoSolarEnabled}" Margin="0,0,0,8"
                                                   ToolTip="Windows reduce el consumo de la CPU al mínimo de forma automática fuera de las horas de sol o al usar batería, y restaura el rendimiento completo al jugar o salir el sol."/>
+
+                                        <CheckBox Content="⚡ Desactivar Turbo Boost en Modo Eco (limitar CPU al 99% p/ ahorrar 20W-40W)"
+                                                  IsChecked="{Binding EcoCapCpuBoostEnabled}" Margin="0,0,0,8"
+                                                  ToolTip="Limita el estado máximo del procesador al 99% durante el plan Economizador, apagando frecuencias Turbo y bajando voltajes drásticamente. Al volver a plan Equilibrado/Juegos se restaura automáticamente al 100%."/>
+
+                                        <CheckBox Content="🖥️ Suspender pantalla/TV automáticamente por inactividad (ahorro de 25W-85W)"
+                                                  IsChecked="{Binding EcoScreenTimeoutEnabled}" Margin="0,0,0,4"
+                                                  ToolTip="Suspende la pantalla tras los minutos seleccionados de inactividad de teclado/ratón. Al mover el mouse se reenciende al instante. Nunca se suspende durante videojuegos."/>
+                                        <StackPanel Orientation="Horizontal" Margin="24,0,0,8"
+                                                    Visibility="{Binding EcoScreenTimeoutEnabled, Converter={StaticResource BoolToVis}}">
+                                            <TextBox Style="{StaticResource DarkInput}" Width="50"
+                                                     Text="{Binding EcoScreenTimeoutMinutes, UpdateSourceTrigger=LostFocus}"/>
+                                            <TextBlock Text=" minutos de inactividad antes de suspender la pantalla"
+                                                       Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                        </StackPanel>
+
+                                        <CheckBox Content="🛡️ Auto-hibernar PC de forma segura si el banco de batería cae a nivel crítico"
+                                                  IsChecked="{Binding BatteryCriticalHibernateEnabled}" Margin="0,0,0,4"
+                                                  ToolTip="Protege la batería solar contra descarga profunda o apagado abrupto del inversor por bajo voltaje (UVLO), guardando el estado de todos los programas abiertos."/>
+                                        <StackPanel Orientation="Horizontal" Margin="24,0,0,8"
+                                                    Visibility="{Binding BatteryCriticalHibernateEnabled, Converter={StaticResource BoolToVis}}">
+                                            <TextBox Style="{StaticResource DarkInput}" Width="50"
+                                                     Text="{Binding BatteryCriticalPercent, UpdateSourceTrigger=LostFocus}"/>
+                                            <TextBlock Text=" % de carga mínima para activar hibernación de emergencia"
+                                                       Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                        </StackPanel>
 
                                         <CheckBox Content="Avisarme si la PC consume más de:"
                                                   IsChecked="{Binding BatteryAlertEnabled}" Margin="0,0,0,4"/>

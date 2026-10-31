@@ -266,6 +266,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string FansDisplay => $"{_basalDetail.FansWatts:F2} W";
     public string UsbDisplay => $"{_basalDetail.UsbWatts:F2} W";
     public string MiscDisplay => $"{_basalDetail.MiscWatts:F2} W";
+    public string MonitorDisplay => $"{_basalDetail.MonitorWatts:F2} W";
+    public bool HasMonitorInBasal => _basalDetail.MonitorWatts > 0f;
     public string BasalTooltip =>
         $"Desglose Basal Estimado:\n" +
         $"• RAM (DRAM): {_basalDetail.DramWatts:F2} W\n" +
@@ -273,6 +275,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         $"• Refrigeración / Fans: {_basalDetail.FansWatts:F2} W\n" +
         $"• Periféricos USB: {_basalDetail.UsbWatts:F2} W\n" +
         $"• Red / Audio / VRM: {_basalDetail.MiscWatts:F2} W\n" +
+        (_basalDetail.MonitorWatts > 0f ? $"• Monitor / Pantalla: {_basalDetail.MonitorWatts:F2} W\n" : "") +
         $"Total Basal: {_basalDetail.Total:F2} W";
 
     public bool IsBasalExpanded
@@ -1126,6 +1129,66 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set => Set(ref _newCustomGameName, value);
     }
 
+    public bool EcoCapCpuBoostEnabled
+
+    {
+
+        get => _config.EcoCapCpuBoostEnabled;
+
+        set { _config.EcoCapCpuBoostEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+
+    }
+
+
+
+    public bool EcoScreenTimeoutEnabled
+
+    {
+
+        get => _config.EcoScreenTimeoutEnabled;
+
+        set { _config.EcoScreenTimeoutEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+
+    }
+
+
+
+    public int EcoScreenTimeoutMinutes
+
+    {
+
+        get => _config.EcoScreenTimeoutMinutes;
+
+        set { _config.EcoScreenTimeoutMinutes = Math.Clamp(value, 1, 120); OnPropertyChanged(); _config.Save(_configPath); }
+
+    }
+
+
+
+    public bool BatteryCriticalHibernateEnabled
+
+    {
+
+        get => _config.BatteryCriticalHibernateEnabled;
+
+        set { _config.BatteryCriticalHibernateEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+
+    }
+
+
+
+    public float BatteryCriticalPercent
+
+    {
+
+        get => _config.BatteryCriticalPercent;
+
+        set { _config.BatteryCriticalPercent = Math.Clamp(value, 5f, 50f); OnPropertyChanged(); _config.Save(_configPath); }
+
+    }
+
+
+
     public bool IdlePowerSaveEnabled
     {
         get => _config.IdlePowerSaveEnabled;
@@ -1522,6 +1585,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _manualEcoOverride = false;
     private float _sessionBatteryUsedWh = 0f;
     private bool _isIdleModeActive = false;
+
+    private bool _hasTurnedOffScreenForIdle = false;
+
+    private bool _hasWarnedCriticalBattery = false;
     private int? _originalRefreshRateBeforeIdle = null;
     private string? _originalPlanGuidBeforeIdle = null;
     private string _newCustomGameName = "";
@@ -2032,6 +2099,44 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 }
             }
 
+            if (_config.EcoScreenTimeoutEnabled && !IsGamingActive)
+            {
+                double idleSec = DisplayRefreshService.GetIdleSeconds();
+                double screenTimeoutSec = Math.Max(1, _config.EcoScreenTimeoutMinutes) * 60.0;
+                if (idleSec >= screenTimeoutSec && !_hasTurnedOffScreenForIdle)
+                {
+                    _hasTurnedOffScreenForIdle = true;
+                    DisplayRefreshService.TurnOffScreen();
+                }
+                else if (idleSec < 2.0)
+                {
+                    _hasTurnedOffScreenForIdle = false;
+                }
+            }
+
+            if (_config.BatteryCriticalHibernateEnabled && _config.CurrentBatteryPercent <= _config.BatteryCriticalPercent && !_hasWarnedCriticalBattery)
+            {
+                _hasWarnedCriticalBattery = true;
+                ShowNotificationRequested?.Invoke(this, (
+                    "⚠️ Batería Solar Crítica",
+                    $"La batería cayó al {_config.CurrentBatteryPercent:F0}% (umbral: {_config.BatteryCriticalPercent:F0}%). Hibernando el equipo para proteger las celdas...",
+                    true));
+
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(5000);
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/h") { CreateNoWindow = true, UseShellExecute = false });
+                    }
+                    catch { }
+                });
+            }
+            else if (_config.CurrentBatteryPercent > _config.BatteryCriticalPercent + 5f)
+            {
+                _hasWarnedCriticalBattery = false;
+            }
+
             CheckAlert(snap.TotalWatts);
             CheckTempAlert(snap.CpuTempC, snap.GpuTempC);
 
@@ -2135,6 +2240,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(FansDisplay));
         OnPropertyChanged(nameof(UsbDisplay));
         OnPropertyChanged(nameof(MiscDisplay));
+        OnPropertyChanged(nameof(MonitorDisplay));
+        OnPropertyChanged(nameof(HasMonitorInBasal));
         OnPropertyChanged(nameof(BasalTooltip));
 
         RefreshCost();

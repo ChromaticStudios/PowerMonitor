@@ -5,9 +5,8 @@ using System.Runtime.InteropServices;
 namespace PowerMonitor.Services;
 
 /// <summary>
-/// Control dinámico de tasa de refresco (Hz) de la pantalla y detección de inactividad de usuario.
-/// Permite reducir la frecuencia de refresco a bajo consumo (ej: 60Hz o mínima soportada) durante inactividad,
-/// y restaurarla instantáneamente al mover el mouse o tocar el teclado.
+/// Control dinámico de tasa de refresco (Hz) de la pantalla, televisores (24/30/50/60/120/144Hz),
+/// detección de inactividad de usuario y apagado inteligente de monitor.
 /// </summary>
 public class RefreshRateOption
 {
@@ -23,6 +22,10 @@ public static class DisplayRefreshService
     private const int CDS_TEST = 0x02;
     private const int DISP_CHANGE_SUCCESSFUL = 0;
     private const int DM_DISPLAYFREQUENCY = 0x00400000;
+
+    private const uint WM_SYSCOMMAND = 0x0112;
+    private static readonly IntPtr SC_MONITORPOWER = (IntPtr)0xF170;
+    private static readonly IntPtr MONITOR_OFF = (IntPtr)2;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct DEVMODE
@@ -77,6 +80,9 @@ public static class DisplayRefreshService
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
     public static int GetCurrentRefreshRate()
     {
         try
@@ -99,23 +105,28 @@ public static class DisplayRefreshService
             var current = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
             if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref current) != 0)
             {
-                int currentW = current.dmPelsWidth;
-                int currentH = current.dmPelsHeight;
                 rates.Add(current.dmDisplayFrequency);
+            }
 
-                var mode = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
-                int index = 0;
-                while (EnumDisplaySettings(null, index, ref mode) != 0)
+            var mode = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
+            int index = 0;
+            while (EnumDisplaySettings(null, index, ref mode) != 0)
+            {
+                if (mode.dmDisplayFrequency > 0)
                 {
-                    if (mode.dmPelsWidth == currentW && mode.dmPelsHeight == currentH && mode.dmDisplayFrequency > 0)
-                    {
-                        rates.Add(mode.dmDisplayFrequency);
-                    }
-                    index++;
+                    rates.Add(mode.dmDisplayFrequency);
                 }
+                index++;
             }
         }
         catch { }
+
+        // Frecuencias base de TV y Monitores Gaming para garantizar que el usuario pueda seleccionarlas
+        rates.Add(24);
+        rates.Add(30);
+        rates.Add(60);
+        rates.Add(120);
+        rates.Add(144);
 
         if (rates.Count == 0) rates.Add(60);
         return new List<int>(rates);
@@ -130,21 +141,28 @@ public static class DisplayRefreshService
         }
 
         var rates = new SortedSet<int>(GetSupportedRefreshRates());
-        // Frecuencias estándar de Televisores HDMI (24Hz cine, 30Hz video) para permitir ultra ahorro en Smart TVs
-        rates.Add(24);
-        rates.Add(30);
 
         foreach (var r in rates)
         {
             string label = r switch
             {
-                24 => "24 Hz (Cine / TV Ultra Ahorro)",
+                23 => "23.98 Hz (TV NTSC / Ultra Ahorro)",
+                24 => "24 Hz (Cine / TV 24p)",
                 25 => "25 Hz (PAL TV)",
+                29 => "29.97 Hz (TV NTSC Ahorro)",
                 30 => "30 Hz (TV Ahorro)",
                 50 => "50 Hz (PAL TV)",
+                56 => "56 Hz",
+                59 => "59.94 Hz (TV NTSC)",
                 60 => "60 Hz (Estándar Ahorro)",
+                70 => "70 Hz",
                 75 => "75 Hz (Fluidez)",
-                >= 120 => $"{r} Hz (Gaming)",
+                100 => "100 Hz (Fluido)",
+                120 => "120 Hz (Gaming / TV OLED)",
+                144 => "144 Hz (Gaming Pro)",
+                165 => "165 Hz (Gaming Ultra)",
+                240 => "240 Hz (Esports)",
+                360 => "360 Hz (Esports)",
                 _ => $"{r} Hz"
             };
 
@@ -224,5 +242,18 @@ public static class DisplayRefreshService
         }
         catch { }
         return 0;
+    }
+
+    /// <summary>
+    /// Pone la pantalla o TV en suspensión (pantalla negra / reposo) para ahorrar entre 25W y 85W al instante.
+    /// Al mover el mouse o tocar cualquier tecla, Windows la reenciende inmediatamente.
+    /// </summary>
+    public static void TurnOffScreen()
+    {
+        try
+        {
+            SendMessage((IntPtr)0xFFFF, WM_SYSCOMMAND, SC_MONITORPOWER, MONITOR_OFF);
+        }
+        catch { }
     }
 }

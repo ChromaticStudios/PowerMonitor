@@ -114,12 +114,8 @@ public static class SolarBatteryService
 
         bool isOnBattery = isWindowsOnBattery || !isSolarNow;
 
-        // Carga real sobre el inversor (en la pared) + monitor si está activado
+        // Carga real sobre el inversor (en la pared, incluye PC + monitor integrado en basal)
         float wallWatts = currentTotalWatts * psuFactor;
-        if (config.MonitorPowerEstimationEnabled)
-        {
-            wallWatts += Math.Max(0f, config.MonitorWatts);
-        }
 
         float invMax = Math.Max(100f, config.InverterMaxWatts);
         float invLoadPct = Math.Clamp((wallWatts / invMax) * 100f, 0f, 100f);

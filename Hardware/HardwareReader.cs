@@ -10,9 +10,10 @@ public readonly record struct BasalBreakdown(
     float MotherboardWatts,
     float FansWatts,
     float UsbWatts,
-    float MiscWatts)
+    float MiscWatts,
+    float MonitorWatts = 0f)
 {
-    public float Total => DramWatts + MotherboardWatts + FansWatts + UsbWatts + MiscWatts;
+    public float Total => DramWatts + MotherboardWatts + FansWatts + UsbWatts + MiscWatts + MonitorWatts;
 }
 
 public readonly record struct SensorSnapshot(
@@ -40,7 +41,7 @@ public sealed class HardwareReader : IDisposable
     private string _cpuName = "CPU";
     private string _gpuName = "GPU";
     private float _lastBasal = 0f;
-    private BasalBreakdown _lastBreakdown = new(3.5f, 5.0f, 2.5f, 2.0f, 1.5f);
+    private BasalBreakdown _lastBreakdown = new(3.5f, 5.0f, 2.5f, 2.0f, 1.5f, 0f);
 
     // Caches de configuración de plataforma
     private readonly bool _isLaptop;
@@ -345,7 +346,9 @@ public sealed class HardwareReader : IDisposable
         if (diskW <= 0f) diskW = 3f;
 
         var breakdown = CalculateBasalBreakdown(dramW, foundDram, chipsetW, foundChipset, cpuTemp, cpuW);
-        float basal = _config.BasalWattsOverride ?? breakdown.Total;
+        float basal = _config.BasalWattsOverride.HasValue
+            ? (_config.BasalWattsOverride.Value + (_config.MonitorPowerEstimationEnabled ? Math.Max(0f, _config.MonitorWatts) : 0f))
+            : breakdown.Total;
 
         _lastBasal = basal;
         _lastBreakdown = breakdown;
@@ -367,8 +370,9 @@ public sealed class HardwareReader : IDisposable
         float cooling = fans + pump;
         float usb = CalculateUsbPower();
         float misc = _isLaptop ? 0.8f : 2.0f; // NIC, audio codec, VRM baseline
+        float monitor = _config.MonitorPowerEstimationEnabled ? Math.Max(0f, _config.MonitorWatts) : 0f;
 
-        return new BasalBreakdown(dram, mb, cooling, usb, misc);
+        return new BasalBreakdown(dram, mb, cooling, usb, misc, monitor);
     }
 
     private float CalculateDramPower(float dramSensorW, bool foundDram, float? cpuWatts)
