@@ -22,7 +22,12 @@ public readonly record struct SolarBatterySnapshot(
     float? LiveInverterPvWatts,
     string BatteryUsedDisplay,
     string BatteryRemainingDisplay,
-    string BatteryChemistryNotice
+    string BatteryChemistryNotice,
+    float BatteryPercentValue,
+    float BatteryDrainWatts,
+    string SolarBalanceDisplay,
+    bool IsSolarSurplus,
+    string SolarGenerationDailyDisplay
 );
 
 public static class SolarBatteryService
@@ -74,7 +79,12 @@ public static class SolarBatteryService
                 LiveInverterPvWatts: null,
                 BatteryUsedDisplay: "---",
                 BatteryRemainingDisplay: "---",
-                BatteryChemistryNotice: ""
+                BatteryChemistryNotice: "",
+                BatteryPercentValue: 0f,
+                BatteryDrainWatts: 0f,
+                SolarBalanceDisplay: "---",
+                IsSolarSurplus: false,
+                SolarGenerationDailyDisplay: "---"
             );
         }
 
@@ -139,7 +149,16 @@ public static class SolarBatteryService
             chemNotice = "Litio LiFePO4 (85% DoD útil seguro y alta ciclabilidad)";
         }
 
-        float currentPct = sysBatPct ?? Math.Clamp(((totalGrossWh - sessionBatteryUsedWh) / totalGrossWh) * 100f, 0f, 100f);
+        // Ineficiencia de conversión del inversor (DC a AC) + autoconsumo en vacío
+        float invEff = Math.Clamp(config.InverterEfficiencyPercent, 50f, 99f) / 100f;
+        float invIdle = Math.Max(0f, config.InverterIdleWatts);
+        float batteryDrainWatts = (wallWatts / invEff) + invIdle;
+
+        // Carga actual del banco (calculada a partir del porcentaje indicado en el momento por el usuario o sensor)
+        float baseSoC = Math.Clamp(config.CurrentBatteryPercent, 0f, 100f);
+        float usedPct = (sessionBatteryUsedWh / totalGrossWh) * 100f;
+        float currentPct = sysBatPct.HasValue ? (float)sysBatPct.Value : Math.Clamp(baseSoC - usedPct, 0f, 100f);
+
         float remainingWh = totalGrossWh * (currentPct / 100f);
         float remainingAh = remainingWh / voltage;
 
@@ -153,13 +172,48 @@ public static class SolarBatteryService
             _ => $"{currentPct:F0}% ({remainingWh:F0} Wh restantes)"
         };
 
-        // Autonomía estimada del banco considerando el DoD seguro
-        string autonomyDisplay;
-        if (isSolarNow && !isWindowsOnBattery)
+        // Generación solar estimada o medida
+        float livePvWatts = 0f;
+        if (liveInverterPvWatts.HasValue)
         {
-            autonomyDisplay = liveInverterPvWatts.HasValue
-                ? $"☀️ Paneles generando {liveInverterPvWatts.Value:F0} W (100% Cubierto)"
-                : "☀️ Modo Solar (Red/Inversor cubierto por paneles)";
+            livePvWatts = liveInverterPvWatts.Value;
+        }
+        else if (isSolarNow)
+        {
+            // Modelo de campana solar suave durante horas de sol
+            DateTime now = DateTime.Now;
+            if (TimeSpan.TryParse(config.SolarStartTime, out var sStart) &&
+                TimeSpan.TryParse(config.SolarEndTime, out var sEnd) && sEnd > sStart)
+            {
+                double totalHours = (sEnd - sStart).TotalHours;
+                double elapsed = (now.TimeOfDay - sStart).TotalHours;
+                if (elapsed >= 0 && elapsed <= totalHours)
+                {
+                    double progress = elapsed / totalHours; // 0..1
+                    double bell = Math.Sin(progress * Math.PI); // pico 1.0 al mediodía
+                    livePvWatts = (float)(config.SolarPanelsPeakWatts * bell * 0.85); // 85% STC real
+                }
+            }
+            if (livePvWatts <= 0f) livePvWatts = config.SolarPanelsPeakWatts * 0.45f;
+        }
+
+        // Balance de energía en vivo (Paneles vs Consumo total de pared)
+        float balanceWatts = livePvWatts - wallWatts;
+        bool isSurplus = balanceWatts >= 0f;
+        string solarBalanceDisplay = isSurplus
+            ? $"+{balanceWatts:F0} W Superávit (Cargando banco)"
+            : $"{balanceWatts:F0} W Déficit (Apoyo batería)";
+
+        float dailyEstKwh = config.SolarDailyEstimatedKwh > 0f
+            ? config.SolarDailyEstimatedKwh
+            : (config.SolarPanelsPeakWatts * Math.Max(1f, config.SolarPeakSunHours)) / 1000f;
+        string solarGenDailyDisplay = $"~{dailyEstKwh:F2} kWh/día ({config.SolarPanelsPeakWatts:F0}Wp @ {config.SolarPeakSunHours:F1} HSP)";
+
+        // Autonomía estimada del banco considerando DoD seguro y pérdidas reales del inversor
+        string autonomyDisplay;
+        if (isSolarNow && !isWindowsOnBattery && isSurplus)
+        {
+            autonomyDisplay = $"☀️ Paneles cubriendo 100% (+{balanceWatts:F0}W excedente)";
         }
         else
         {
@@ -167,12 +221,14 @@ public static class SolarBatteryService
             float safeCutoffWh = totalGrossWh * (1f - dodFactor);
             float usableRemainingWh = Math.Max(0f, remainingWh - safeCutoffWh);
 
-            if (wallWatts > 5f)
+            float netDrainWatts = isSolarNow ? Math.Max(10f, Math.Abs(balanceWatts) / invEff + invIdle) : batteryDrainWatts;
+
+            if (netDrainWatts > 5f)
             {
-                float hours = usableRemainingWh / wallWatts;
+                float hours = usableRemainingWh / netDrainWatts;
                 if (hours >= 24f)
                 {
-                    autonomyDisplay = $"> 24 horas (~{hours:F0}h útiles)";
+                    autonomyDisplay = $"> 24 horas (~{hours:F0}h con inversor)";
                 }
                 else if (hours <= 0f)
                 {
@@ -195,13 +251,11 @@ public static class SolarBatteryService
         string statusTitle;
         if (isSolarNow && !isWindowsOnBattery)
         {
-            statusTitle = liveInverterPvWatts.HasValue
-                ? $"☀️ Generación Solar: {liveInverterPvWatts.Value:F0} W ($0/kWh)"
-                : "☀️ Modo Solar Activo ($0/kWh)";
+            statusTitle = $"☀️ Modo Solar Activo ({livePvWatts:F0} W de paneles)";
         }
         else
         {
-            statusTitle = $"🔋 Modo Batería ({currentPct:F0}% restante)";
+            statusTitle = $"🔋 Modo Batería ({currentPct:F0}% restante • {batteryDrainWatts:F0}W DC)";
         }
 
         // Ahorro solar acumulado hoy
@@ -213,7 +267,7 @@ public static class SolarBatteryService
         // Alerta de drenaje crítico en batería
         bool isHighDrain = config.BatteryAlertEnabled && isOnBattery && wallWatts > config.BatteryAlertWatts;
         string alertMsg = isHighDrain 
-            ? $"⚠️ Alerta de Batería: Consumo elevado ({wallWatts:F0} W) fuera de horas solares. Podría agotar tu banco de baterías."
+            ? $"⚠️ Alerta de Batería: Consumo elevado ({wallWatts:F0} W / {batteryDrainWatts:F0} W DC). Podría agotar tu banco de baterías."
             : "";
 
         return new SolarBatterySnapshot(
@@ -231,10 +285,15 @@ public static class SolarBatteryService
             IsEcoModeActive: isEco,
             ActivePowerPlanName: planName,
             IsWifiInverterConnected: isWifiConnected,
-            LiveInverterPvWatts: liveInverterPvWatts,
+            LiveInverterPvWatts: liveInverterPvWatts ?? (isSolarNow ? livePvWatts : null),
             BatteryUsedDisplay: batteryUsedDisplay,
             BatteryRemainingDisplay: batteryRemainingDisplay,
-            BatteryChemistryNotice: chemNotice
+            BatteryChemistryNotice: chemNotice,
+            BatteryPercentValue: currentPct,
+            BatteryDrainWatts: batteryDrainWatts,
+            SolarBalanceDisplay: solarBalanceDisplay,
+            IsSolarSurplus: isSurplus,
+            SolarGenerationDailyDisplay: solarGenDailyDisplay
         );
     }
 }

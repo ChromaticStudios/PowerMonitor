@@ -175,6 +175,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     var match = InstalledPowerPlans.FirstOrDefault(p => p.Guid == resolved);
                     if (match != null) rule.PlanType = match.Name;
                 }
+                AttachScheduleRule(rule);
                 PowerPlanSchedules.Add(rule);
             }
         }
@@ -952,6 +953,94 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _batteryChemistryNotice = "";
     public string BatteryChemistryNotice { get => _batteryChemistryNotice; private set => Set(ref _batteryChemistryNotice, value); }
 
+    public float CurrentBatteryPercent
+    {
+        get => _config.CurrentBatteryPercent;
+        set
+        {
+            _config.CurrentBatteryPercent = Math.Clamp(value, 0f, 100f);
+            _sessionBatteryUsedWh = 0f;
+            OnPropertyChanged();
+            _config.Save(_configPath);
+        }
+    }
+
+    public float InverterEfficiencyPercent
+    {
+        get => _config.InverterEfficiencyPercent;
+        set
+        {
+            _config.InverterEfficiencyPercent = Math.Clamp(value, 50f, 99f);
+            OnPropertyChanged();
+            _config.Save(_configPath);
+        }
+    }
+
+    public float InverterIdleWatts
+    {
+        get => _config.InverterIdleWatts;
+        set
+        {
+            _config.InverterIdleWatts = Math.Max(0f, value);
+            OnPropertyChanged();
+            _config.Save(_configPath);
+        }
+    }
+
+    public float SolarPanelsPeakWatts
+    {
+        get => _config.SolarPanelsPeakWatts;
+        set
+        {
+            _config.SolarPanelsPeakWatts = Math.Max(0f, value);
+            _config.SolarDailyEstimatedKwh = (_config.SolarPanelsPeakWatts * _config.SolarPeakSunHours) / 1000f;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SolarDailyEstimatedKwh));
+            _config.Save(_configPath);
+        }
+    }
+
+    public float SolarPeakSunHours
+    {
+        get => _config.SolarPeakSunHours;
+        set
+        {
+            _config.SolarPeakSunHours = Math.Max(0.5f, value);
+            _config.SolarDailyEstimatedKwh = (_config.SolarPanelsPeakWatts * _config.SolarPeakSunHours) / 1000f;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SolarDailyEstimatedKwh));
+            _config.Save(_configPath);
+        }
+    }
+
+    public float SolarDailyEstimatedKwh
+    {
+        get => _config.SolarDailyEstimatedKwh;
+        set
+        {
+            _config.SolarDailyEstimatedKwh = Math.Max(0f, value);
+            OnPropertyChanged();
+            _config.Save(_configPath);
+        }
+    }
+
+    private float _batteryPercentValue = 100f;
+    public float BatteryPercentValue { get => _batteryPercentValue; private set => Set(ref _batteryPercentValue, value); }
+
+    private string _batteryDrainWattsDisplay = "---";
+    public string BatteryDrainWattsDisplay { get => _batteryDrainWattsDisplay; private set => Set(ref _batteryDrainWattsDisplay, value); }
+
+    private string _solarBalanceDisplay = "---";
+    public string SolarBalanceDisplay { get => _solarBalanceDisplay; private set => Set(ref _solarBalanceDisplay, value); }
+
+    private bool _isSolarSurplus = true;
+    public bool IsSolarSurplus { get => _isSolarSurplus; private set => Set(ref _isSolarSurplus, value); }
+
+    private string _solarGenerationDailyDisplay = "---";
+    public string SolarGenerationDailyDisplay { get => _solarGenerationDailyDisplay; private set => Set(ref _solarGenerationDailyDisplay, value); }
+
+    public RelayCommand SetBatteryPercentCommand { get; private set; } = null!;
+
     public string ScheduledSavingsDisplay => $"{_config.ScheduledSavingsKwh:F3} kWh (${_config.ScheduledSavingsKwh * _config.PricePerKwh:N2} {CurrencySymbol})";
 
     public bool MonitorPowerEstimationEnabled
@@ -1437,10 +1526,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string? _originalPlanGuidBeforeIdle = null;
     private string _newCustomGameName = "";
 
+
+    private void AttachScheduleRule(PowerPlanScheduleRule rule)
+    {
+        rule.PropertyChanged += (s, e) =>
+        {
+            _config.PowerPlanSchedules = PowerPlanSchedules.ToList();
+            _config.Save(_configPath);
+        };
+    }
     private void BuildCommands()
     {
         SaveSettingsCommand = new RelayCommand(() =>
         {
+            _config.PowerPlanSchedules = PowerPlanSchedules.ToList();
+            _config.CustomGameExecutables = CustomGameExecutables.ToList();
             _config.Save(_configPath);
             LastSaveDisplay = $"Config guardada {DateTime.Now:HH:mm:ss}";
         });
@@ -1577,6 +1677,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         });
 
+        SetBatteryPercentCommand = new RelayCommand(p =>
+        {
+            if (p is string s && float.TryParse(s, out var pct))
+                CurrentBatteryPercent = pct;
+            else if (p is float f)
+                CurrentBatteryPercent = f;
+            else if (p is int i)
+                CurrentBatteryPercent = i;
+        });
+
         SwitchPowerPlanCommand = new RelayCommand(p =>
         {
             Guid targetGuid = Guid.Empty;
@@ -1611,6 +1721,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 Label = "Horario mediodía",
                 TargetHz = null
             };
+            AttachScheduleRule(rule);
             PowerPlanSchedules.Add(rule);
             _config.PowerPlanSchedules = PowerPlanSchedules.ToList();
             _config.Save(_configPath);
@@ -2120,10 +2231,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             BatteryUsedDisplay = solar.BatteryUsedDisplay;
             BatteryRemainingDisplay = solar.BatteryRemainingDisplay;
             BatteryChemistryNotice = solar.BatteryChemistryNotice;
+            BatteryPercentValue = solar.BatteryPercentValue;
+            BatteryDrainWattsDisplay = $"{solar.BatteryDrainWatts:F0} W DC (Pérdida Inversor)";
+            SolarBalanceDisplay = solar.SolarBalanceDisplay;
+            IsSolarSurplus = solar.IsSolarSurplus;
+            SolarGenerationDailyDisplay = solar.SolarGenerationDailyDisplay;
 
             if (solar.IsOnBattery)
             {
-                _sessionBatteryUsedWh += (float)((s.TotalWatts * _config.GetPsuFactor()) / 3600.0);
+                _sessionBatteryUsedWh += (float)(solar.BatteryDrainWatts / 3600.0);
             }
 
             if (solar.IsHighDrainAlert)

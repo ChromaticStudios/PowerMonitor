@@ -154,6 +154,12 @@ public class MonitorConfig
     public float BatteryCapacityWh { get; set; } = 1200f; // 12V * 100Ah = 1200 Wh
     public string BatteryChemistry { get; set; } = "LiFePO4"; // "LiFePO4" | "PlomoAcido" | "Gel" | "LitioIon"
     public string BatteryDisplayUnit { get; set; } = "Percent"; // "Percent" | "Wh" | "Ah"
+    public float CurrentBatteryPercent { get; set; } = 100f; // Carga actual aproximada en el momento (0..100%)
+    public float InverterEfficiencyPercent { get; set; } = 88f; // Eficiencia de conversión DC-AC (85% - 92%)
+    public float InverterIdleWatts { get; set; } = 18f; // Autoconsumo en vacío del inversor (15W - 35W)
+    public float SolarPanelsPeakWatts { get; set; } = 800f; // Potencia pico instalada en paneles (W)
+    public float SolarPeakSunHours { get; set; } = 4.5f; // Horas de Sol Pico (HSP) promedio
+    public float SolarDailyEstimatedKwh { get; set; } = 3.6f; // Generación estimada por día (kWh)
     public float InverterMaxWatts { get; set; } = 3000f;  // Inversor de 3000 W
     public string SolarStartTime { get; set; } = "09:00"; // Inicio de sol
     public string SolarEndTime { get; set; } = "17:30";   // Fin de sol
