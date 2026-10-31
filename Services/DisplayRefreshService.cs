@@ -129,23 +129,29 @@ public static class DisplayRefreshService
             result.Add(new RefreshRateOption { Hz = null, Display = "— Sin cambio —" });
         }
 
-        var rates = GetSupportedRefreshRates();
-        int min = rates.Count > 0 ? rates[0] : 60;
-        int max = rates.Count > 0 ? rates[^1] : 60;
+        var rates = new SortedSet<int>(GetSupportedRefreshRates());
+        // Frecuencias estándar de Televisores HDMI (24Hz cine, 30Hz video) para permitir ultra ahorro en Smart TVs
+        rates.Add(24);
+        rates.Add(30);
 
         foreach (var r in rates)
         {
-            string suffix = "";
-            if (rates.Count > 1)
+            string label = r switch
             {
-                if (r == min) suffix = " (Ahorro)";
-                else if (r == max) suffix = " (Fluidez)";
-            }
+                24 => "24 Hz (Cine / TV Ultra Ahorro)",
+                25 => "25 Hz (PAL TV)",
+                30 => "30 Hz (TV Ahorro)",
+                50 => "50 Hz (PAL TV)",
+                60 => "60 Hz (Estándar Ahorro)",
+                75 => "75 Hz (Fluidez)",
+                >= 120 => $"{r} Hz (Gaming)",
+                _ => $"{r} Hz"
+            };
 
             result.Add(new RefreshRateOption
             {
                 Hz = r,
-                Display = $"{r} Hz{suffix}"
+                Display = label
             });
         }
 
