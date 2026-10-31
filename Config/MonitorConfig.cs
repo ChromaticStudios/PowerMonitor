@@ -148,6 +148,12 @@ public class MonitorConfig
     public bool BatteryAlertEnabled { get; set; } = true;
     public float BatteryAlertWatts { get; set; } = 250f;  // Alerta si PC consume > 250W fuera de sol / en batería
 
+    // ── Modo Eco Solar & Ahorro Extremo (0.3.0) ─────────────────────────────
+    public bool AutoEcoSolarEnabled { get; set; } = false; // Cambiar a Economizador automáticamente fuera de sol o en batería
+    public string PreviousPowerSchemeGuid { get; set; } = "";
+    public bool EcoScreenTimeoutEnabled { get; set; } = false;
+    public int EcoScreenTimeoutMinutes { get; set; } = 5;
+
     public bool IsSolarHoursNow()
     {
         if (!SolarEnabled) return false;

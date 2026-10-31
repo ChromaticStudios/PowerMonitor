@@ -15,7 +15,9 @@ public readonly record struct SolarBatterySnapshot(
     float InverterLoadPercent,
     string SolarSavingsDisplay,
     bool IsHighDrainAlert,
-    string AlertMessage
+    string AlertMessage,
+    bool IsEcoModeActive,
+    string ActivePowerPlanName
 );
 
 public static class SolarBatteryService
@@ -36,6 +38,9 @@ public static class SolarBatteryService
 
     public static SolarBatterySnapshot Evaluate(MonitorConfig config, float currentTotalWatts, float psuFactor, float solarSavingsTodayKwh)
     {
+        var (planGuid, planName) = PowerPlanService.GetActiveScheme();
+        bool isEco = PowerPlanService.IsEcoModeActive();
+
         if (!config.SolarEnabled)
         {
             return new SolarBatterySnapshot(
@@ -49,7 +54,9 @@ public static class SolarBatteryService
                 InverterLoadPercent: 0f,
                 SolarSavingsDisplay: "---",
                 IsHighDrainAlert: false,
-                AlertMessage: ""
+                AlertMessage: "",
+                IsEcoModeActive: isEco,
+                ActivePowerPlanName: planName
             );
         }
 
@@ -154,7 +161,9 @@ public static class SolarBatteryService
             InverterLoadPercent: invLoadPct,
             SolarSavingsDisplay: savingsDisplay,
             IsHighDrainAlert: isHighDrain,
-            AlertMessage: alertMsg
+            AlertMessage: alertMsg,
+            IsEcoModeActive: isEco,
+            ActivePowerPlanName: planName
         );
     }
 }

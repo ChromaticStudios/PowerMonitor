@@ -63,6 +63,12 @@ internal static class Program
                 ExecuteObtain(args, config);
                 break;
 
+            case "eco":
+            case "powersaver":
+            case "ahorro":
+                ExecuteEco(args, config);
+                break;
+
             case "config":
             case "cfg":
             case "settings":
@@ -545,6 +551,46 @@ internal static class Program
         }
     }
 
+    private static void ExecuteEco(string[] args, MonitorConfig config)
+    {
+        string sub = args.Length > 1 ? Sanitize(args[1]).ToLowerInvariant() : "status";
+        if (sub is "on" or "enable" or "1" or "activar")
+        {
+            PowerPlanService.EnableEcoMode(config);
+            config.Save(AppPaths.ConfigPath);
+            var (_, name) = PowerPlanService.GetActiveScheme();
+            Console.WriteLine($"[Modo Eco] Activado. Windows cambió al plan '{name}' (Economizador) para mínimo consumo de batería.");
+        }
+        else if (sub is "off" or "disable" or "0" or "desactivar")
+        {
+            PowerPlanService.DisableEcoMode(config);
+            config.Save(AppPaths.ConfigPath);
+            var (_, name) = PowerPlanService.GetActiveScheme();
+            Console.WriteLine($"[Modo Eco] Desactivado. Windows restauró el plan '{name}'.");
+        }
+        else if (sub is "toggle" or "cambiar")
+        {
+            PowerPlanService.ToggleEcoMode(config);
+            config.Save(AppPaths.ConfigPath);
+            var (_, name) = PowerPlanService.GetActiveScheme();
+            bool isEco = PowerPlanService.IsEcoModeActive();
+            Console.WriteLine($"[Modo Eco] {(isEco ? "Activado" : "Desactivado")}. Plan activo: '{name}'.");
+        }
+        else
+        {
+            var (_, name) = PowerPlanService.GetActiveScheme();
+            bool isEco = PowerPlanService.IsEcoModeActive();
+            Console.WriteLine("==========================================================================");
+            Console.WriteLine("  POWERMONITOR — ESTADO DE PLAN DE ENERGÍA Y MODO ECO");
+            Console.WriteLine("==========================================================================");
+            Console.WriteLine($"  * Plan de energía actual : {name}");
+            Console.WriteLine($"  * Modo Eco (Ahorro Solar): {(isEco ? "ACTIVADO 🌿 (Economizador)" : "Desactivado ⚡ (Rendimiento Pleno)")}");
+            Console.WriteLine($"  * Auto-Eco Solar         : {(config.AutoEcoSolarEnabled ? "Activado (Eco de noche/batería)" : "Desactivado")}");
+            Console.WriteLine("==========================================================================");
+            Console.WriteLine("  Uso: powermonitor eco [on | off | toggle | status]");
+        }
+    }
+
     private static void ExecuteObtain(string[] args, MonitorConfig config)
     {
         try
@@ -558,6 +604,9 @@ internal static class Program
             Console.WriteLine("  POWERMONITOR HEADLESS — LECTURA INSTANTÁNEA");
             Console.WriteLine("==========================================================================");
             Console.WriteLine($"  * Watts Totales  : {snap.TotalWatts:F1} W");
+            var (_, planName) = PowerPlanService.GetActiveScheme();
+            bool isEco = PowerPlanService.IsEcoModeActive();
+            Console.WriteLine($"  * Plan de energía: {planName} {(isEco ? "[🌿 ECO]" : "")}");
             Console.WriteLine($"  * Consumo CPU    : {cpu}");
             Console.WriteLine($"  * Consumo GPU    : {gpu}");
             Console.WriteLine($"  * Consumo Basal  : {snap.BasalWatts:F1} W");
@@ -823,6 +872,7 @@ Comandos principales:
   server [puerto]              Inicia el hub central de monitoreo de flota
   live                         Transmite métricas locales de CPU/GPU/Watts en consola
   obtain                       Muestra una sola lectura de consumo y finaliza
+  eco [on|off|status]          Activa el plan Economizador de Windows para máximo ahorro
   config [opciones]            Ver o modificar tarifas, horas y modos de visualización
   update [ruta_msi]            Aplica una actualización silenciosa desde paquete .msi
   uninstall [--purge-data]     Desinstala PowerMonitor Headless con opción de purgar datos

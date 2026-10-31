@@ -496,6 +496,24 @@
 
             <!-- Botones ventana -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Command="{Binding ToggleEcoModeCommand}" Margin="0,0,6,0" VerticalAlignment="Center"
+                        ToolTip="Alternar Modo Eco (Economizador de Windows para máximo ahorro de batería y energía)">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ActionBtn}">
+                            <Setter Property="Content" Value="⚡ Plan"/>
+                            <Setter Property="FontSize" Value="10"/>
+                            <Setter Property="Padding" Value="7,2"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsEcoModeActive}" Value="True">
+                                    <Setter Property="Content" Value="🌿 Eco"/>
+                                    <Setter Property="Foreground" Value="#3fb950"/>
+                                    <Setter Property="BorderBrush" Value="#238636"/>
+                                    <Setter Property="Background" Value="#1c2d20"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <Button Content="&#x1F4CC;" Style="{StaticResource TitleBtn}"
                         ToolTip="Alternar Mini HUD Gamer flotante"
                         Command="{Binding ToggleOverlayCommand}"/>
@@ -679,8 +697,44 @@
                             </Grid>
 
                             <!-- Barra de progreso de carga sobre inversor -->
-                            <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding InverterLoadPercent}"
+                            <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding InverterLoadPercent, Mode=OneWay}"
                                          Background="#21262d" Foreground="#388bfd" BorderThickness="0"/>
+
+                            <!-- Fila de Modo Eco Solar y Plan de Energía -->
+                            <Border Background="#161b22" CornerRadius="6" Padding="10,8" Margin="0,10,0,0" BorderBrush="#30363d" BorderThickness="1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="PLAN DE ENERGÍA:" FontSize="10" Foreground="{DynamicResource TxtMuted}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding CurrentPowerPlanName}" FontSize="11" Foreground="{DynamicResource TxtPrimary}" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding EnergyVampireNotice}"
+                                                   Visibility="{Binding HasEnergyVampireNotice, Converter={StaticResource BoolToVis}}"
+                                                   FontSize="10" Foreground="#e3b341" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Command="{Binding ToggleEcoModeCommand}" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource ActionBtn}">
+                                                <Setter Property="Content" Value="⚡ Plan Normal"/>
+                                                <Setter Property="Padding" Value="10,4"/>
+                                                <Setter Property="BorderBrush" Value="#30363d"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsEcoModeActive}" Value="True">
+                                                        <Setter Property="Content" Value="🌿 Modo Eco Activo"/>
+                                                        <Setter Property="Foreground" Value="#3fb950"/>
+                                                        <Setter Property="BorderBrush" Value="#238636"/>
+                                                        <Setter Property="Background" Value="#1c2d20"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </Grid>
+                            </Border>
                         </StackPanel>
                     </Border>
 
@@ -1408,6 +1462,10 @@
 
                                 <CheckBox Content="Tarifa $0 en horario solar (computa ahorro solar autogenerado)"
                                           IsChecked="{Binding ZeroCostDuringSolarHours}" Margin="0,4,0,8"/>
+
+                                <CheckBox Content="🌿 Cambiar automáticamente a 'Modo Economizador' de noche o en batería"
+                                          IsChecked="{Binding AutoEcoSolarEnabled}" Margin="0,0,0,8"
+                                          ToolTip="Windows reduce el consumo de la CPU al mínimo de forma automática fuera de las horas de sol o al usar batería, y restaura el rendimiento completo al jugar o salir el sol."/>
 
                                 <CheckBox Content="Avisarme si la PC consume más de:"
                                           IsChecked="{Binding BatteryAlertEnabled}" Margin="0,0,0,4"/>

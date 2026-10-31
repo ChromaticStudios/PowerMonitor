@@ -133,6 +133,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         BasalDisplay = $"{_reader.BasalWatts:F2} W";
         _basalDetail = _reader.BasalDetail;
 
+        var (_, initPlanName) = PowerPlanService.GetActiveScheme();
+        _currentPowerPlanName = initPlanName;
+        _isEcoModeActive = PowerPlanService.IsEcoModeActive();
+
         BuildChartSeries();
         BuildCommands();
         UpdateRtssPreview();
@@ -682,7 +686,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public float InverterLoadPercent
     {
         get => _inverterLoadPercent;
-        private set => Set(ref _inverterLoadPercent, value);
+        set => Set(ref _inverterLoadPercent, value);
     }
 
     public string SolarSavingsDisplay
@@ -696,6 +700,52 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _isSolarActive;
         private set => Set(ref _isSolarActive, value);
     }
+
+    // ── Modo Eco Solar & Planes de Energía (0.3.0) ───────────────────────────
+    private bool _isEcoModeActive;
+    public bool IsEcoModeActive
+    {
+        get => _isEcoModeActive;
+        private set => Set(ref _isEcoModeActive, value);
+    }
+
+    private string _currentPowerPlanName = "Cargando...";
+    public string CurrentPowerPlanName
+    {
+        get => _currentPowerPlanName;
+        private set => Set(ref _currentPowerPlanName, value);
+    }
+
+    public bool AutoEcoSolarEnabled
+    {
+        get => _config.AutoEcoSolarEnabled;
+        set
+        {
+            if (_config.AutoEcoSolarEnabled != value)
+            {
+                _config.AutoEcoSolarEnabled = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+            }
+        }
+    }
+
+    private string _energyVampireNotice = "";
+    public string EnergyVampireNotice
+    {
+        get => _energyVampireNotice;
+        private set
+        {
+            if (Set(ref _energyVampireNotice, value))
+            {
+                OnPropertyChanged(nameof(HasEnergyVampireNotice));
+            }
+        }
+    }
+
+    public bool HasEnergyVampireNotice => !string.IsNullOrEmpty(_energyVampireNotice);
+
+    public RelayCommand ToggleEcoModeCommand { get; private set; } = null!;
 
     public bool RtssOsdEnabled
     {
@@ -1174,6 +1224,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         });
 
+        ToggleEcoModeCommand = new RelayCommand(() =>
+        {
+            PowerPlanService.ToggleEcoMode(_config);
+            var (_, name) = PowerPlanService.GetActiveScheme();
+            CurrentPowerPlanName = name;
+            IsEcoModeActive = PowerPlanService.IsEcoModeActive();
+            _config.Save(_configPath);
+
+            string title = IsEcoModeActive ? "🌿 Modo Eco Solar Activado" : "⚡ Rendimiento Restaurado";
+            string desc = IsEcoModeActive 
+                ? $"Windows activó el plan 'Economizador' para ahorrar batería ({name})."
+                : $"Plan de energía restaurado a '{name}'.";
+
+            ShowNotificationRequested?.Invoke(this, (title, desc, false));
+        });
+
         LaunchUninstallerCommand = new RelayCommand(() =>
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1410,6 +1476,63 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(BasalTooltip));
 
         RefreshCost();
+
+        var (_, activePlanName) = PowerPlanService.GetActiveScheme();
+        CurrentPowerPlanName = activePlanName;
+        IsEcoModeActive = PowerPlanService.IsEcoModeActive();
+
+        if (_config.AutoEcoSolarEnabled)
+        {
+            bool isGaming = _isGamingDetected || !string.IsNullOrEmpty(_procWatcher.DetectedGame);
+            if (isGaming)
+            {
+                if (IsEcoModeActive)
+                {
+                    PowerPlanService.DisableEcoMode(_config);
+                    var (_, restored) = PowerPlanService.GetActiveScheme();
+                    CurrentPowerPlanName = restored;
+                    IsEcoModeActive = false;
+                }
+            }
+            else if (_config.SolarEnabled && _config.IsSolarHoursNow())
+            {
+                if (IsEcoModeActive && !string.IsNullOrEmpty(_config.PreviousPowerSchemeGuid))
+                {
+                    PowerPlanService.DisableEcoMode(_config);
+                    var (_, restored) = PowerPlanService.GetActiveScheme();
+                    CurrentPowerPlanName = restored;
+                    IsEcoModeActive = false;
+                }
+            }
+            else
+            {
+                // De noche o a batería: activar Economizador para máxima conservación de batería
+                if (!IsEcoModeActive)
+                {
+                    PowerPlanService.EnableEcoMode(_config);
+                    var (_, ecoName) = PowerPlanService.GetActiveScheme();
+                    CurrentPowerPlanName = ecoName;
+                    IsEcoModeActive = true;
+                }
+            }
+        }
+
+        // Detección de vampiros de energía en segundo plano
+        if (IsEcoModeActive || (_config.SolarEnabled && !_config.IsSolarHoursNow()))
+        {
+            if (!string.IsNullOrEmpty(_topProcess) && !_topProcess.Contains("Ocioso", StringComparison.OrdinalIgnoreCase) && !_topProcess.Contains("---"))
+            {
+                EnergyVampireNotice = $"💡 Vampiro energético: {_topProcess} consumiendo CPU de fondo.";
+            }
+            else
+            {
+                EnergyVampireNotice = "";
+            }
+        }
+        else
+        {
+            EnergyVampireNotice = "";
+        }
 
         if (_config.SolarEnabled)
         {

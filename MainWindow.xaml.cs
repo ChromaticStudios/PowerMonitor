@@ -333,8 +333,14 @@ public partial class MainWindow : Window
             _vm.RtssOsdEnabled = !_vm.RtssOsdEnabled;
         });
 
+        var ecoItem = new ToolStripMenuItem("🌿 Modo Eco Solar (Ahorro)", null, (_, _) =>
+        {
+            _vm.ToggleEcoModeCommand.Execute(null);
+        });
+
         menu.Items.Add(widgetItem);
         menu.Items.Add(rtssItem);
+        menu.Items.Add(ecoItem);
         menu.Items.Add(new ToolStripSeparator());
 
         var precisionMenu = new ToolStripMenuItem("🎯 Cambiar Precisión de Polling");
@@ -378,6 +384,7 @@ public partial class MainWindow : Window
         {
             widgetItem.Checked = _vm.TaskbarWidgetEnabled;
             rtssItem.Checked = _vm.RtssOsdEnabled;
+            ecoItem.Checked = _vm.IsEcoModeActive;
             var tooltip = _vm.GetTrayTooltip();
             _tray.Text = tooltip[..Math.Min(tooltip.Length, 63)];
         };

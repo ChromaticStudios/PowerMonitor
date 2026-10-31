@@ -62,6 +62,12 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsSolarCardVisible, Converter={StaticResource BoolToVis}}" Margin="10,0,0,0">
                     <TextBlock Text="{Binding SolarStatusTitle}" FontSize="10" FontWeight="SemiBold" Foreground="#E3B341" VerticalAlignment="Center"/>
                 </StackPanel>
+
+                <!-- Modo Eco Badge -->
+                <Border Background="#1c2d20" BorderBrush="#238636" BorderThickness="1" CornerRadius="4" Padding="4,1" Margin="8,0,0,0"
+                        VerticalAlignment="Center" Visibility="{Binding IsEcoModeActive, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="🌿 ECO" FontSize="9" FontWeight="Bold" Foreground="#3FB950"/>
+                </Border>
             </StackPanel>
 
             <!-- Cerrar HUD -->

@@ -56,6 +56,7 @@
 		<Compile Include="..\Config\AppPaths.cs" Link="Shared\Config\AppPaths.cs" />
 		<Compile Include="..\Hardware\HardwareReader.cs" Link="Shared\Hardware\HardwareReader.cs" />
 		<Compile Include="..\Services\SolarBatteryService.cs" Link="Shared\Services\SolarBatteryService.cs" />
+		<Compile Include="..\Services\PowerPlanService.cs" Link="Shared\Services\PowerPlanService.cs" />
 		<Compile Include="..\Services\Enterprise\EnterpriseClient.cs" Link="Shared\Enterprise\EnterpriseClient.cs" />
 		<Compile Include="..\Services\Enterprise\EnterpriseServer.cs" Link="Shared\Enterprise\EnterpriseServer.cs" />
 		<Compile Include="..\Services\Enterprise\EnterpriseNodeState.cs" Link="Shared\Enterprise\EnterpriseNodeState.cs" />
