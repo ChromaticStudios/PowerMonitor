@@ -1,8 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using PowerMonitor.Config;
 
 namespace PowerMonitor.Services;
+
+public readonly record struct PowerSchemeInfo(Guid Guid, string Name)
+{
+    public override string ToString() => Name;
+}
 
 public static class PowerPlanService
 {
@@ -12,11 +18,23 @@ public static class PowerPlanService
     public static readonly Guid GUID_HIGH_PERF        = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"); // Alto rendimiento
     public static readonly Guid GUID_ULTIMATE_PERF    = new("e9a42b02-d5df-448d-aa00-03f14749eb61"); // Máximo rendimiento
 
+    private const uint ACCESS_SCHEME = 16;
+
     [DllImport("powrprof.dll", SetLastError = true)]
     private static extern uint PowerGetActiveScheme(IntPtr userRootPowerKey, out IntPtr pActivePolicyGuid);
 
     [DllImport("powrprof.dll", SetLastError = true)]
     private static extern uint PowerSetActiveScheme(IntPtr userRootPowerKey, ref Guid schemeGuid);
+
+    [DllImport("powrprof.dll", SetLastError = true)]
+    private static extern uint PowerEnumerate(
+        IntPtr rootPowerKey,
+        IntPtr schemeGuid,
+        IntPtr subGroupOfPowerSettingsGuid,
+        uint accessFlags,
+        uint index,
+        [Out] byte[] buffer,
+        ref uint bufferSize);
 
     [DllImport("powrprof.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern uint PowerReadFriendlyName(
@@ -48,6 +66,37 @@ public static class PowerPlanService
         return (GUID_BALANCED, "Equilibrado");
     }
 
+    public static List<PowerSchemeInfo> GetInstalledSchemes()
+    {
+        var list = new List<PowerSchemeInfo>();
+        try
+        {
+            uint index = 0;
+            while (true)
+            {
+                byte[] guidBuf = new byte[16];
+                uint bufSize = 16;
+                uint res = PowerEnumerate(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, ACCESS_SCHEME, index, guidBuf, ref bufSize);
+                if (res != 0) break;
+
+                Guid g = new Guid(guidBuf);
+                string name = GetSchemeFriendlyName(g);
+                list.Add(new PowerSchemeInfo(g, name));
+                index++;
+            }
+        }
+        catch { }
+
+        if (list.Count == 0)
+        {
+            list.Add(new PowerSchemeInfo(GUID_POWER_SAVER, "Economizador"));
+            list.Add(new PowerSchemeInfo(GUID_BALANCED, "Equilibrado"));
+            list.Add(new PowerSchemeInfo(GUID_HIGH_PERF, "Alto rendimiento"));
+        }
+
+        return list;
+    }
+
     public static string GetSchemeFriendlyName(Guid schemeGuid)
     {
         try
@@ -57,7 +106,9 @@ public static class PowerPlanService
             uint res = PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, buffer, ref bufferSize);
             if (res == 0 && bufferSize > 0)
             {
-                return new string(buffer, 0, (int)(bufferSize / sizeof(char))).TrimEnd('\0', ' ');
+                string readName = new string(buffer, 0, (int)(bufferSize / sizeof(char))).TrimEnd('\0', ' ');
+                if (!string.IsNullOrWhiteSpace(readName))
+                    return readName;
             }
         }
         catch { }
@@ -67,7 +118,7 @@ public static class PowerPlanService
         if (schemeGuid == GUID_HIGH_PERF) return "Alto rendimiento";
         if (schemeGuid == GUID_ULTIMATE_PERF) return "Ultimate Performance";
 
-        return "Personalizado";
+        return "Plan de Energía";
     }
 
     public static bool IsEcoModeActive()
@@ -96,10 +147,21 @@ public static class PowerPlanService
         }
     }
 
-    public static bool SetScheme(string guidString)
+    public static bool SetScheme(string guidOrName)
     {
-        if (Guid.TryParse(guidString, out var g))
+        if (string.IsNullOrWhiteSpace(guidOrName)) return false;
+
+        if (Guid.TryParse(guidOrName, out var g))
             return SetScheme(g);
+
+        // Buscar coincidencia por nombre en los planes reales instalados
+        var schemes = GetInstalledSchemes();
+        foreach (var s in schemes)
+        {
+            if (s.Name.Equals(guidOrName, StringComparison.OrdinalIgnoreCase))
+                return SetScheme(s.Guid);
+        }
+
         return false;
     }
 
@@ -111,7 +173,6 @@ public static class PowerPlanService
         var (currentGuid, _) = GetActiveScheme();
         if (currentGuid != GUID_POWER_SAVER)
         {
-            // Guardar el plan previo del usuario para poder restaurarlo exactamente
             config.PreviousPowerSchemeGuid = currentGuid.ToString();
         }
 
@@ -131,7 +192,6 @@ public static class PowerPlanService
             }
         }
 
-        // Si no había plan previo guardado o era inválido, restaurar Equilibrado estándar
         return SetScheme(GUID_BALANCED);
     }
 

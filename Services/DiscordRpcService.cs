@@ -1,18 +1,11 @@
+using System;
 using DiscordRPC;
 using PowerMonitor.Config;
 
 namespace PowerMonitor.Services;
 
 /// <summary>
-/// Discord Rich Presence con detección de proceso antes de inicializar.
-/// 
-/// FIX CRÍTICO: el cliente original intentaba conectar los 10 pipes de Discord
-/// (discord-ipc-0 a discord-ipc-9) cada ~5 segundos cuando Discord no estaba abierto,
-/// generando ~10 TimeoutException por ciclo que spameaban el debug output.
-/// 
-/// Solución: verificar si Discord corre ANTES de llamar Initialize().
-/// Un timer de reconexión intenta cada 60s cuando Discord no está disponible.
-/// Cuando Discord se cierra, el cliente lo detecta solo y el timer vuelve a intentar.
+/// Discord Rich Presence con detección de proceso y actualización controlada por intervalo configurado.
 /// </summary>
 public sealed class DiscordRpcService : IDisposable
 {
@@ -20,16 +13,13 @@ public sealed class DiscordRpcService : IDisposable
     private readonly MonitorConfig _config;
     private readonly System.Timers.Timer _reconnectTimer;
 
-    private float _lastWatts = -99f;
     private DateTime _lastUpdate = DateTime.MinValue;
     private bool _initialized = false;
     private bool _disposed = false;
 
     // Assets subidos al portal de Discord Developer
-    // App ID: 1500322960148402257
     private const string ASSET_LARGE = "power_monitor_logo";
     private const string ASSET_SMALL = "chromatic_studios_black";
-    private const string ASSET_LARGE_BY = "power_monitor_by_chromatic"; // alternativo
 
     public string StatusText { get; private set; } = "⚪ Desactivado";
     public event Action<string>? StatusChanged;
@@ -45,6 +35,8 @@ public sealed class DiscordRpcService : IDisposable
     private string? _cachedGame;
     private float _cachedFps = 0f;
     private float _cachedFpsWatt = 0f;
+    private string _cachedCpuModel = "";
+    private string _cachedGpuModel = "";
     private bool _hasCachedData;
 
     public DiscordRpcService(MonitorConfig config)
@@ -74,8 +66,6 @@ public sealed class DiscordRpcService : IDisposable
         try { StatusChanged?.Invoke(text); } catch { }
     }
 
-    // ── API pública ───────────────────────────────────────────────────────────
-
     public void Enable()
     {
         if (_initialized || _disposed) return;
@@ -91,7 +81,7 @@ public sealed class DiscordRpcService : IDisposable
     }
 
     /// <summary>
-    /// Actualiza la presencia con todas las métricas de hardware y gaming disponibles.
+    /// Actualiza la presencia respetando rigurosamente el intervalo de segundos configurado.
     /// </summary>
     public void Update(
         float totalWatts,
@@ -104,7 +94,9 @@ public sealed class DiscordRpcService : IDisposable
         float? wallWatts = null,
         string? gameName = null,
         float fps = 0f,
-        float fpsPerWatt = 0f)
+        float fpsPerWatt = 0f,
+        string? cpuModelName = null,
+        string? gpuModelName = null)
     {
         _cachedWatts = totalWatts;
         _cachedCpu = cpuWatts;
@@ -117,28 +109,28 @@ public sealed class DiscordRpcService : IDisposable
         _cachedGame = gameName;
         _cachedFps = fps;
         _cachedFpsWatt = fpsPerWatt;
+        _cachedCpuModel = cpuModelName ?? _cachedCpuModel;
+        _cachedGpuModel = gpuModelName ?? _cachedGpuModel;
         _hasCachedData = true;
 
         if (!_config.DiscordRpcEnabled || _client is null || !_initialized) return;
 
         var now = DateTime.Now;
         var interval = TimeSpan.FromSeconds(Math.Clamp(_config.DiscordUpdateIntervalSeconds, 10, 600));
-        bool changed = Math.Abs(totalWatts - _lastWatts) >= 1f;
-        bool elapsed = (now - _lastUpdate) >= interval;
 
-        if (!changed && !elapsed) return;
+        // Respetar estrictamente el intervalo configurado por el usuario (ej: 30s)
+        if ((now - _lastUpdate) < interval) return;
 
-        _lastWatts = totalWatts;
         _lastUpdate = now;
 
-        PushPresence(totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt);
+        PushPresence(totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt, _cachedCpuModel, _cachedGpuModel);
     }
 
     public void UpdateActivityType()
     {
         if (_hasCachedData && _client != null && _initialized)
         {
-            PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost, _cachedCpuTemp, _cachedGpuTemp, _cachedBasal, _cachedWall, _cachedGame, _cachedFps, _cachedFpsWatt);
+            PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost, _cachedCpuTemp, _cachedGpuTemp, _cachedBasal, _cachedWall, _cachedGame, _cachedFps, _cachedFpsWatt, _cachedCpuModel, _cachedGpuModel);
         }
     }
 
@@ -150,7 +142,7 @@ public sealed class DiscordRpcService : IDisposable
             "playing" or "juego" or "jugando" => ActivityType.Playing,
             "listening" or "escuchando" or "musica" => ActivityType.Listening,
             "competing" or "compitiendo" or "competir" => ActivityType.Competing,
-            _ => ActivityType.Watching // Default: Viendo
+            _ => ActivityType.Watching
         };
     }
 
@@ -165,12 +157,14 @@ public sealed class DiscordRpcService : IDisposable
         float? wallWatts,
         string? gameName,
         float fps,
-        float fpsPerWatt)
+        float fpsPerWatt,
+        string cpuModel,
+        string gpuModel)
     {
         if (_client == null || !_initialized) return;
 
-        string detail = FormatString(_config.DiscordDetailFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt);
-        string state = FormatString(_config.DiscordStateFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt);
+        string detail = FormatString(_config.DiscordDetailFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt, cpuModel, gpuModel);
+        string state = FormatString(_config.DiscordStateFormat, totalWatts, cpuWatts, gpuWatts, monthlyCost, cpuTempC, gpuTempC, basalWatts, wallWatts, gameName, fps, fpsPerWatt, cpuModel, gpuModel);
         ActivityType actType = GetActivityType();
 
         try
@@ -184,7 +178,7 @@ public sealed class DiscordRpcService : IDisposable
                 Assets = new Assets
                 {
                     LargeImageKey = ASSET_LARGE,
-                    LargeImageText = $"PowerMonitor ({_config.GetPsuEfficiencyDisplay()})",
+                    LargeImageText = "PowerMonitor - Telemetría de Energía",
                     SmallImageKey = ASSET_SMALL,
                     SmallImageText = "Chromatic Studios"
                 },
@@ -217,12 +211,6 @@ public sealed class DiscordRpcService : IDisposable
         }
     }
 
-    // ── Internals ─────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// FIX: Verifica si Discord está corriendo ANTES de llamar Initialize().
-    /// Sin esto, el cliente genera ~10 TimeoutException cada 5s cuando Discord no está abierto.
-    /// </summary>
     private void TryInitialize()
     {
         if (_initialized || _disposed) return;
@@ -246,7 +234,7 @@ public sealed class DiscordRpcService : IDisposable
                 SetStatus($"🟢 Conectado ({e.User.Username})");
                 if (_hasCachedData)
                 {
-                    PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost, _cachedCpuTemp, _cachedGpuTemp, _cachedBasal, _cachedWall, _cachedGame, _cachedFps, _cachedFpsWatt);
+                    PushPresence(_cachedWatts, _cachedCpu, _cachedGpu, _cachedCost, _cachedCpuTemp, _cachedGpuTemp, _cachedBasal, _cachedWall, _cachedGame, _cachedFps, _cachedFpsWatt, _cachedCpuModel, _cachedGpuModel);
                 }
             };
 
@@ -321,8 +309,9 @@ public sealed class DiscordRpcService : IDisposable
     }
 
     /// <summary>
-    /// Interpola los placeholders del formato configurado en el portal de Discord.
-    /// Soporta: {watts}, {wall}, {cpu}, {gpu}, {cpu_temp}, {gpu_temp}, {basal}, {cost}, {psu}, {game}, {fps}, {fps_watt}, {pc}, {price}, {currency}, {uptime}
+    /// Interpola placeholders.
+    /// {cpu} es el NOMBRE del procesador, {cpu_w} o {cpuw} son los vatios consumidos.
+    /// {gpu} es el NOMBRE de la placa gráfica, {gpu_w} o {gpuw} son los vatios consumidos.
     /// </summary>
     private string FormatString(
         string fmt,
@@ -336,7 +325,9 @@ public sealed class DiscordRpcService : IDisposable
         float? wallWatts,
         string? gameName,
         float fps,
-        float fpsPerWatt)
+        float fpsPerWatt,
+        string cpuModel,
+        string gpuModel)
     {
         if (string.IsNullOrWhiteSpace(fmt)) return "";
 
@@ -347,13 +338,23 @@ public sealed class DiscordRpcService : IDisposable
         var uptimeTs = TimeSpan.FromMilliseconds(Environment.TickCount64);
         string uptimeStr = uptimeTs.TotalHours >= 1 ? $"{(int)uptimeTs.TotalHours}h {uptimeTs.Minutes}m" : $"{uptimeTs.Minutes}m";
 
+        string cleanCpuModel = !string.IsNullOrWhiteSpace(cpuModel) ? cpuModel.Trim() : "CPU";
+        string cleanGpuModel = !string.IsNullOrWhiteSpace(gpuModel) ? gpuModel.Trim() : "GPU";
+
         return fmt
             .Replace("{watts}", $"{watts:F1}")
             .Replace("{wall}", $"{effectiveWall:F1}")
             .Replace("{wall_watts}", $"{effectiveWall:F1}")
-            .Replace("{cpu}", cpu.HasValue ? $"{cpu.Value:F1}" : "N/D")
-            .Replace("{gpu}", gpu.HasValue ? $"{gpu.Value:F1}" : "N/D")
+            .Replace("{cpu}", cleanCpuModel)
+            .Replace("{cpu_w}", cpu.HasValue ? $"{cpu.Value:F1}" : "0.0")
+            .Replace("{cpuw}", cpu.HasValue ? $"{cpu.Value:F1}" : "0.0")
+            .Replace("{cpu_watts}", cpu.HasValue ? $"{cpu.Value:F1}" : "0.0")
+            .Replace("{gpu}", cleanGpuModel)
+            .Replace("{gpu_w}", gpu.HasValue ? $"{gpu.Value:F1}" : "0.0")
+            .Replace("{gpuw}", gpu.HasValue ? $"{gpu.Value:F1}" : "0.0")
+            .Replace("{gpu_watts}", gpu.HasValue ? $"{gpu.Value:F1}" : "0.0")
             .Replace("{cpu_temp}", cpuTemp.HasValue ? $"{cpuTemp.Value:F0}°C" : "N/D")
+            .Replace("{gputemp}", gpuTemp.HasValue ? $"{gpuTemp.Value:F0}°C" : "N/D")
             .Replace("{gpu_temp}", gpuTemp.HasValue ? $"{gpuTemp.Value:F0}°C" : "N/D")
             .Replace("{basal}", $"{basal:F1}")
             .Replace("{cost}", $"{cost:N0}")

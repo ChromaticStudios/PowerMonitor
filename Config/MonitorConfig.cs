@@ -98,6 +98,9 @@ public class MonitorConfig
     public bool SelfMonitorEnabled { get; set; } = false;
 
     // ── UI ───────────────────────────────────────────────────────────────────
+    public bool ShowTitleBarPowerPlan { get; set; } = true;
+    public bool MonitorPowerEstimationEnabled { get; set; } = false;
+    public float MonitorWatts { get; set; } = 25f;
     public bool LowResourceMode { get; set; } = false;
     public bool AlwaysOnTop { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
@@ -144,7 +147,11 @@ public class MonitorConfig
 
     // ── Energía Solar & Baterías (0.3.0) ──────────────────────────────────────
     public bool SolarEnabled { get; set; } = false;
-    public float BatteryCapacityWh { get; set; } = 2400f; // Banco estándar (ej: 24V 100Ah = 2400 Wh)
+    public float BatteryVoltage { get; set; } = 12f; // Tensión nominal (ej: 12V, 24V, 48V)
+    public float BatteryCapacityAh { get; set; } = 100f; // Capacidad en Ah (ej: 100 Ah)
+    public float BatteryCapacityWh { get; set; } = 1200f; // 12V * 100Ah = 1200 Wh
+    public string BatteryChemistry { get; set; } = "LiFePO4"; // "LiFePO4" | "PlomoAcido" | "Gel" | "LitioIon"
+    public string BatteryDisplayUnit { get; set; } = "Percent"; // "Percent" | "Wh" | "Ah"
     public float InverterMaxWatts { get; set; } = 3000f;  // Inversor de 3000 W
     public string SolarStartTime { get; set; } = "09:00"; // Inicio de sol
     public string SolarEndTime { get; set; } = "17:30";   // Fin de sol
@@ -165,6 +172,7 @@ public class MonitorConfig
 
     // ── Programador Horario de Planes de Energía (0.3.0) ──────────────────────
     public bool HourlyScheduleEnabled { get; set; } = false;
+    public double ScheduledSavingsKwh { get; set; } = 0.0;
     public List<PowerPlanScheduleRule> PowerPlanSchedules { get; set; } = new()
     {
         new PowerPlanScheduleRule { StartTime = "09:00", PlanType = "High", Label = "☀️ Sol Pleno (Alto Rendimiento)" },
@@ -378,6 +386,7 @@ public class PowerPlanScheduleRule
 {
     public string StartTime { get; set; } = "00:00"; // Formato "HH:mm" (ej: "09:00")
     public string PlanType { get; set; } = "Balanced"; // "Eco", "Balanced", "High", "Ultimate"
+    public string PlanGuid { get; set; } = ""; // GUID exacto del plan en Windows
     public string Label { get; set; } = "";
     public int? TargetHz { get; set; } = null; // Frecuencia de refresco opcional (ej: 60, 75, 144)
 

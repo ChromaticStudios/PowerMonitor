@@ -19,7 +19,10 @@ public readonly record struct SolarBatterySnapshot(
     bool IsEcoModeActive,
     string ActivePowerPlanName,
     bool IsWifiInverterConnected,
-    float? LiveInverterPvWatts
+    float? LiveInverterPvWatts,
+    string BatteryUsedDisplay,
+    string BatteryRemainingDisplay,
+    string BatteryChemistryNotice
 );
 
 public static class SolarBatteryService
@@ -43,6 +46,7 @@ public static class SolarBatteryService
         float currentTotalWatts,
         float psuFactor,
         float solarSavingsTodayKwh,
+        float sessionBatteryUsedWh = 0f,
         float? liveInverterPvWatts = null,
         int? liveInverterBatPercent = null)
     {
@@ -67,7 +71,10 @@ public static class SolarBatteryService
                 IsEcoModeActive: isEco,
                 ActivePowerPlanName: planName,
                 IsWifiInverterConnected: false,
-                LiveInverterPvWatts: null
+                LiveInverterPvWatts: null,
+                BatteryUsedDisplay: "---",
+                BatteryRemainingDisplay: "---",
+                BatteryChemistryNotice: ""
             );
         }
 
@@ -95,16 +102,58 @@ public static class SolarBatteryService
         }
         catch { }
 
-        // Si no está en horas de sol o Windows reporta que la UPS/Batería está en descarga:
         bool isOnBattery = isWindowsOnBattery || !isSolarNow;
 
-        // Carga real sobre el inversor (en la pared)
+        // Carga real sobre el inversor (en la pared) + monitor si está activado
         float wallWatts = currentTotalWatts * psuFactor;
+        if (config.MonitorPowerEstimationEnabled)
+        {
+            wallWatts += Math.Max(0f, config.MonitorWatts);
+        }
+
         float invMax = Math.Max(100f, config.InverterMaxWatts);
         float invLoadPct = Math.Clamp((wallWatts / invMax) * 100f, 0f, 100f);
         string invDisplay = $"{wallWatts:F0} W / {invMax:F0} W ({invLoadPct:F1}%)";
 
-        // Autonomía estimada del banco
+        // Parámetros electroquímicos de batería
+        float voltage = Math.Max(1f, config.BatteryVoltage);
+        float totalGrossWh = config.BatteryCapacityAh > 0 ? (voltage * config.BatteryCapacityAh) : config.BatteryCapacityWh;
+        if (totalGrossWh <= 0) totalGrossWh = 1200f;
+
+        float dodFactor = 0.85f;
+        string chemNotice;
+        string chem = (config.BatteryChemistry ?? "LiFePO4").ToLowerInvariant();
+        if (chem.Contains("plomo") || chem.Contains("agm") || chem.Contains("gel"))
+        {
+            dodFactor = 0.50f; // 50% máximo para no sulfatar ni degradar baterías de plomo
+            chemNotice = "Plomo-Ácido / Gel (50% DoD máx. recomendado para preservar las placas)";
+        }
+        else if (chem.Contains("ion") || chem.Contains("nmc"))
+        {
+            dodFactor = 0.80f;
+            chemNotice = "Litio-Ion NMC (80% DoD recomendado)";
+        }
+        else
+        {
+            dodFactor = 0.85f; // LiFePO4
+            chemNotice = "Litio LiFePO4 (85% DoD útil seguro y alta ciclabilidad)";
+        }
+
+        float currentPct = sysBatPct ?? Math.Clamp(((totalGrossWh - sessionBatteryUsedWh) / totalGrossWh) * 100f, 0f, 100f);
+        float remainingWh = totalGrossWh * (currentPct / 100f);
+        float remainingAh = remainingWh / voltage;
+
+        float usedAh = sessionBatteryUsedWh / voltage;
+        string batteryUsedDisplay = $"{sessionBatteryUsedWh:F1} Wh ({usedAh:F2} Ah a {voltage:F0}V)";
+
+        string batteryRemainingDisplay = (config.BatteryDisplayUnit?.ToLowerInvariant()) switch
+        {
+            "wh" => $"{remainingWh:F0} Wh / {totalGrossWh:F0} Wh",
+            "ah" => $"{remainingAh:F1} Ah / {config.BatteryCapacityAh:F1} Ah",
+            _ => $"{currentPct:F0}% ({remainingWh:F0} Wh restantes)"
+        };
+
+        // Autonomía estimada del banco considerando el DoD seguro
         string autonomyDisplay;
         if (isSolarNow && !isWindowsOnBattery)
         {
@@ -114,19 +163,20 @@ public static class SolarBatteryService
         }
         else
         {
-            // Batería: Capacidad útil con 85% DoD (Depth of Discharge) para proteger baterías
-            float effectiveWh = config.BatteryCapacityWh * 0.85f;
-            if (sysBatPct.HasValue)
-            {
-                effectiveWh *= (sysBatPct.Value / 100f);
-            }
+            // Capacidad útil antes de alcanzar el corte seguro por DoD
+            float safeCutoffWh = totalGrossWh * (1f - dodFactor);
+            float usableRemainingWh = Math.Max(0f, remainingWh - safeCutoffWh);
 
             if (wallWatts > 5f)
             {
-                float hours = effectiveWh / wallWatts;
+                float hours = usableRemainingWh / wallWatts;
                 if (hours >= 24f)
                 {
-                    autonomyDisplay = $"> 24 horas (~{hours:F0}h restantes)";
+                    autonomyDisplay = $"> 24 horas (~{hours:F0}h útiles)";
+                }
+                else if (hours <= 0f)
+                {
+                    autonomyDisplay = "⚠️ Banco en límite seguro de descarga (DoD)";
                 }
                 else
                 {
@@ -151,9 +201,7 @@ public static class SolarBatteryService
         }
         else
         {
-            statusTitle = sysBatPct.HasValue 
-                ? $"🔋 Modo Batería ({sysBatPct.Value}% restante)"
-                : "🔋 Modo Batería / Nocturno";
+            statusTitle = $"🔋 Modo Batería ({currentPct:F0}% restante)";
         }
 
         // Ahorro solar acumulado hoy
@@ -172,7 +220,7 @@ public static class SolarBatteryService
             IsConfigured: true,
             IsSolarActive: isSolarNow,
             IsOnBattery: isOnBattery,
-            SystemBatteryPercent: sysBatPct,
+            SystemBatteryPercent: (int)currentPct,
             StatusTitle: statusTitle,
             AutonomyDisplay: autonomyDisplay,
             InverterLoadDisplay: invDisplay,
@@ -183,7 +231,10 @@ public static class SolarBatteryService
             IsEcoModeActive: isEco,
             ActivePowerPlanName: planName,
             IsWifiInverterConnected: isWifiConnected,
-            LiveInverterPvWatts: liveInverterPvWatts
+            LiveInverterPvWatts: liveInverterPvWatts,
+            BatteryUsedDisplay: batteryUsedDisplay,
+            BatteryRemainingDisplay: batteryRemainingDisplay,
+            BatteryChemistryNotice: chemNotice
         );
     }
 }

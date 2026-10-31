@@ -155,6 +155,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         BasalDisplay = $"{_reader.BasalWatts:F2} W";
         _basalDetail = _reader.BasalDetail;
 
+        foreach (var scheme in PowerPlanService.GetInstalledSchemes())
+        {
+            InstalledPowerPlans.Add(scheme);
+        }
+
         var (_, initPlanName) = PowerPlanService.GetActiveScheme();
         _currentPowerPlanName = initPlanName;
         _isEcoModeActive = PowerPlanService.IsEcoModeActive();
@@ -383,8 +388,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _config.Accuracy;
         set
         {
-            _config.Accuracy = value; OnPropertyChanged(); _config.Save(_configPath);
+            _config.Accuracy = value;
+            OnPropertyChanged();
+            _config.Save(_configPath);
             AppOptimizer.SetHighAccuracyPriority(value is AccuracyMode.Alta or AccuracyMode.MuyAlta or AccuracyMode.UltraAlta);
+
+            if (value == AccuracyMode.UltraAlta && !_config.UltraSpecificPrecision)
+            {
+                UltraSpecificPrecision = true;
+            }
         }
     }
 
@@ -393,8 +405,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _config.UltraSpecificPrecision;
         set
         {
-            _config.UltraSpecificPrecision = value; OnPropertyChanged(); _config.Save(_configPath);
-            AppOptimizer.SetUltraSpecificPriority(value);
+            if (_config.UltraSpecificPrecision != value)
+            {
+                _config.UltraSpecificPrecision = value;
+                OnPropertyChanged();
+                _config.Save(_configPath);
+                AppOptimizer.SetUltraSpecificPriority(value);
+
+                if (value && _config.Accuracy != AccuracyMode.UltraAlta)
+                {
+                    SelectedAccuracy = AccuracyMode.UltraAlta;
+                }
+                else if (!value && _config.Accuracy == AccuracyMode.UltraAlta)
+                {
+                    SelectedAccuracy = AccuracyMode.MuyAlta;
+                }
+            }
         }
     }
 
@@ -837,6 +863,63 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public ObservableCollection<PowerPlanScheduleRule> PowerPlanSchedules { get; } = new();
+    public ObservableCollection<PowerSchemeInfo> InstalledPowerPlans { get; } = new();
+
+    public bool ShowTitleBarPowerPlan
+    {
+        get => _config.ShowTitleBarPowerPlan;
+        set { _config.ShowTitleBarPowerPlan = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float BatteryVoltage
+    {
+        get => _config.BatteryVoltage;
+        set { _config.BatteryVoltage = Math.Max(1f, value); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float BatteryCapacityAh
+    {
+        get => _config.BatteryCapacityAh;
+        set { _config.BatteryCapacityAh = Math.Max(1f, value); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public string BatteryChemistry
+    {
+        get => _config.BatteryChemistry;
+        set { _config.BatteryChemistry = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public string BatteryDisplayUnit
+    {
+        get => _config.BatteryDisplayUnit;
+        set { _config.BatteryDisplayUnit = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    private string _batteryUsedDisplay = "---";
+    public string BatteryUsedDisplay { get => _batteryUsedDisplay; private set => Set(ref _batteryUsedDisplay, value); }
+
+    private string _batteryRemainingDisplay = "---";
+    public string BatteryRemainingDisplay { get => _batteryRemainingDisplay; private set => Set(ref _batteryRemainingDisplay, value); }
+
+    private string _batteryChemistryNotice = "";
+    public string BatteryChemistryNotice { get => _batteryChemistryNotice; private set => Set(ref _batteryChemistryNotice, value); }
+
+    public string ScheduledSavingsDisplay => $"{_config.ScheduledSavingsKwh:F3} kWh (${_config.ScheduledSavingsKwh * _config.PricePerKwh:N2} {CurrencySymbol})";
+
+    public bool MonitorPowerEstimationEnabled
+    {
+        get => _config.MonitorPowerEstimationEnabled;
+        set { _config.MonitorPowerEstimationEnabled = value; OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public float MonitorWatts
+    {
+        get => _config.MonitorWatts;
+        set { _config.MonitorWatts = Math.Max(0f, value); OnPropertyChanged(); _config.Save(_configPath); }
+    }
+
+    public RelayCommand ResetScheduledSavingsCommand { get; private set; } = null!;
+    public RelayCommand ResumeAutoEcoCommand { get; private set; } = null!;
 
     // ── Inversor Solar WiFi / Home Assistant (0.3.0) ─────────────────────────
     public bool InverterWifiEnabled
@@ -1299,6 +1382,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand LaunchUninstallerCommand { get; private set; } = null!;
 
     private bool _isGamingDetected = false;
+    private bool _manualEcoOverride = false;
+    private float _sessionBatteryUsedWh = 0f;
     private bool _isIdleModeActive = false;
     private int? _originalRefreshRateBeforeIdle = null;
     private string? _originalPlanGuidBeforeIdle = null;
@@ -1415,16 +1500,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         ToggleEcoModeCommand = new RelayCommand(() =>
         {
+            _manualEcoOverride = true; // Pausa automatizaciones para respetar el clic manual del usuario
             PowerPlanService.ToggleEcoMode(_config);
             var (_, name) = PowerPlanService.GetActiveScheme();
             CurrentPowerPlanName = name;
             IsEcoModeActive = PowerPlanService.IsEcoModeActive();
             _config.Save(_configPath);
 
-            string title = IsEcoModeActive ? "🌿 Modo Eco Solar Activado" : "⚡ Rendimiento Restaurado";
+            string title = IsEcoModeActive ? "🌿 Modo Eco Manual Activado" : "⚡ Rendimiento Manual Restaurado";
             string desc = IsEcoModeActive 
-                ? $"Windows activó el plan 'Economizador' para ahorrar batería ({name})."
-                : $"Plan de energía restaurado a '{name}'.";
+                ? $"Plan 'Economizador' activado manualmente ({name}). Automatizaciones en pausa."
+                : $"Plan '{name}' restaurado manualmente. Automatizaciones en pausa.";
 
             ShowNotificationRequested?.Invoke(this, (title, desc, false));
         });
@@ -1459,6 +1545,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _config.PowerPlanSchedules = PowerPlanSchedules.ToList();
                 _config.Save(_configPath);
             }
+        });
+
+        ResetScheduledSavingsCommand = new RelayCommand(() =>
+        {
+            _config.ScheduledSavingsKwh = 0.0;
+            OnPropertyChanged(nameof(ScheduledSavingsDisplay));
+            _config.Save(_configPath);
+        });
+
+        ResumeAutoEcoCommand = new RelayCommand(() =>
+        {
+            _manualEcoOverride = false;
+            PowerPlanScheduler.ResetTracking();
+            ShowNotificationRequested?.Invoke(this, ("⚡ Modo Automático Reanudado", "El programador horario y reglas solares vuelven a controlar los planes.", false));
         });
 
         AddCustomGameCommand = new RelayCommand(p =>
@@ -1792,7 +1892,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 wallW,
                 IsGamingActive ? ActiveGameName : null,
                 IsGamingActive ? CurrentFps : 0f,
-                IsGamingActive ? FpsPerWatt : 0f);
+                IsGamingActive ? FpsPerWatt : 0f,
+                snap.CpuModelName,
+                snap.GpuModelName);
+
+            // Acumular ahorro energético durante horarios programados en Modo Eco
+            if (IsEcoModeActive && _config.HourlyScheduleEnabled)
+            {
+                if (snap.TotalWatts < 75f)
+                {
+                    double diffW = 75.0 - snap.TotalWatts;
+                    _config.ScheduledSavingsKwh += (diffW / 3600.0) / 1000.0;
+                    OnPropertyChanged(nameof(ScheduledSavingsDisplay));
+                }
+            }
             WattsUpdated?.Invoke(snap.TotalWatts);
         }
         finally { _reading = false; }
@@ -1840,7 +1953,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         CurrentPowerPlanName = activePlanName;
         IsEcoModeActive = PowerPlanService.IsEcoModeActive();
 
-        if (_config.AutoEcoSolarEnabled)
+        if (!_manualEcoOverride && _config.AutoEcoSolarEnabled)
         {
             bool isGaming = _isGamingDetected || !string.IsNullOrEmpty(_procWatcher.DetectedGame);
             if (isGaming)
@@ -1912,13 +2025,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _lastSolarSampleTime = DateTime.Now;
             }
 
-            var solar = SolarBatteryService.Evaluate(_config, s.TotalWatts, _config.GetPsuFactor(), _solarSavingsTodayKwh, _inverterClient.LivePvWatts, _inverterClient.LiveBatteryPercent);
+            var solar = SolarBatteryService.Evaluate(_config, s.TotalWatts, _config.GetPsuFactor(), _solarSavingsTodayKwh, _sessionBatteryUsedWh, _inverterClient.LivePvWatts, _inverterClient.LiveBatteryPercent);
             SolarStatusTitle = solar.StatusTitle;
             SolarAutonomyDisplay = solar.AutonomyDisplay;
             InverterLoadDisplay = solar.InverterLoadDisplay;
             InverterLoadPercent = solar.InverterLoadPercent;
             SolarSavingsDisplay = solar.SolarSavingsDisplay;
             IsSolarActive = solar.IsSolarActive;
+            BatteryUsedDisplay = solar.BatteryUsedDisplay;
+            BatteryRemainingDisplay = solar.BatteryRemainingDisplay;
+            BatteryChemistryNotice = solar.BatteryChemistryNotice;
+
+            if (solar.IsOnBattery)
+            {
+                _sessionBatteryUsedWh += (float)((s.TotalWatts * _config.GetPsuFactor()) / 3600.0);
+            }
 
             if (solar.IsHighDrainAlert)
             {
@@ -2111,6 +2232,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 Name                  = "Promedio",
                 Values                = _histAvg,
+                LineSmoothness        = 0, // Recta sin overshoot ni valles artificiales
                 Fill                  = new SolidColorPaint(colTotal.WithAlpha(20)),
                 Stroke                = new SolidColorPaint(colTotal) { StrokeThickness = 2 },
                 GeometrySize          = 6,
@@ -2122,6 +2244,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 Name                  = "Mínimo",
                 Values                = _histMin,
+                LineSmoothness        = 0,
                 Fill                  = null,
                 Stroke                = new SolidColorPaint(colCpu) { StrokeThickness = 1.5f },
                 GeometrySize          = 4,
@@ -2133,6 +2256,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 Name                  = "Máximo",
                 Values                = _histMax,
+                LineSmoothness        = 0,
                 Fill                  = null,
                 Stroke                = new SolidColorPaint(colGpu) { StrokeThickness = 1.5f },
                 GeometrySize          = 4,
