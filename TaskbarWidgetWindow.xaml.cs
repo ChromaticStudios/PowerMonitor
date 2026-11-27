@@ -15,6 +15,27 @@ public partial class TaskbarWidgetWindow : Window
     private readonly Action? _saveConfig;
     private System.Windows.Point _mouseDownPos;
     private string _currentTheme = ThemeManager.THEME_NEON;
+    private int _borderSeverity = -1; // 0 = tema normal, 1 = ámbar (>180W), 2 = rojo (>350W)
+
+    private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+    private static readonly SolidColorBrush BrushAmberBorder = Freeze(Color.FromRgb(245, 158, 11));
+    private static readonly SolidColorBrush BrushRedBorder   = Freeze(Color.FromRgb(239, 68, 68));
+
+    private static readonly SolidColorBrush BrushOledBg     = Freeze(Color.FromArgb(235, 0, 0, 0));
+    private static readonly SolidColorBrush BrushOledBorder = Freeze(Color.FromRgb(40, 40, 40));
+    private static readonly SolidColorBrush BrushOledBolt   = Freeze(Color.FromRgb(56, 189, 248));
+    private static readonly SolidColorBrush BrushOledText   = Freeze(Color.FromRgb(245, 245, 245));
+
+    private static readonly SolidColorBrush BrushDarkBg     = Freeze(Color.FromArgb(235, 22, 27, 34));
+    private static readonly SolidColorBrush BrushDarkBorder = Freeze(Color.FromRgb(48, 54, 61));
+    private static readonly SolidColorBrush BrushDarkBolt   = Freeze(Color.FromRgb(88, 166, 255));
+    private static readonly SolidColorBrush BrushDarkText   = Freeze(Color.FromRgb(230, 237, 243));
+
+    private static readonly SolidColorBrush BrushNeonBg     = Freeze(Color.FromArgb(240, 15, 11, 28));
+    private static readonly SolidColorBrush BrushNeonBorder = Freeze(Color.FromRgb(124, 58, 237));
+    private static readonly SolidColorBrush BrushNeonBolt   = Freeze(Color.FromRgb(56, 189, 248));
+    private static readonly SolidColorBrush BrushNeonText   = Freeze(Color.FromRgb(255, 255, 255));
 
     public TaskbarWidgetWindow(
         Action openMainWindow,
@@ -33,8 +54,12 @@ public partial class TaskbarWidgetWindow : Window
     {
         if (_config?.WidgetX.HasValue == true && _config.WidgetY.HasValue == true)
         {
-            Left = _config.WidgetX.Value;
-            Top = _config.WidgetY.Value;
+            double minL = SystemParameters.VirtualScreenLeft;
+            double maxL = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 60;
+            double minT = SystemParameters.VirtualScreenTop;
+            double maxT = SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 24;
+            Left = Math.Clamp(_config.WidgetX.Value, minL, Math.Max(minL, maxL));
+            Top = Math.Clamp(_config.WidgetY.Value, minT, Math.Max(minT, maxT));
         }
         else
         {
@@ -50,29 +75,30 @@ public partial class TaskbarWidgetWindow : Window
     public void ApplyTheme(string themeName)
     {
         _currentTheme = themeName;
+        _borderSeverity = 0;
         try
         {
             switch (themeName)
             {
                 case ThemeManager.THEME_OLED:
-                    PillBorder.Background = new SolidColorBrush(Color.FromArgb(235, 0, 0, 0));
-                    PillBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(40, 40, 40));
-                    IconBolt.Foreground = new SolidColorBrush(Color.FromRgb(56, 189, 248));
-                    TxtWatts.Foreground = new SolidColorBrush(Color.FromRgb(245, 245, 245));
+                    PillBorder.Background = BrushOledBg;
+                    PillBorder.BorderBrush = BrushOledBorder;
+                    IconBolt.Foreground = BrushOledBolt;
+                    TxtWatts.Foreground = BrushOledText;
                     break;
 
                 case ThemeManager.THEME_DARK:
-                    PillBorder.Background = new SolidColorBrush(Color.FromArgb(235, 22, 27, 34));
-                    PillBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(48, 54, 61));
-                    IconBolt.Foreground = new SolidColorBrush(Color.FromRgb(88, 166, 255));
-                    TxtWatts.Foreground = new SolidColorBrush(Color.FromRgb(230, 237, 243));
+                    PillBorder.Background = BrushDarkBg;
+                    PillBorder.BorderBrush = BrushDarkBorder;
+                    IconBolt.Foreground = BrushDarkBolt;
+                    TxtWatts.Foreground = BrushDarkText;
                     break;
 
                 default: // ChromaticNeon oficial vibrante
-                    PillBorder.Background = new SolidColorBrush(Color.FromArgb(240, 15, 11, 28)); // #0F0B1C
-                    PillBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(124, 58, 237));   // #7C3AED (Borde violeta neón)
-                    IconBolt.Foreground = new SolidColorBrush(Color.FromRgb(56, 189, 248));      // #38BDF8 (Cian neón eléctrico)
-                    TxtWatts.Foreground = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+                    PillBorder.Background = BrushNeonBg;
+                    PillBorder.BorderBrush = BrushNeonBorder;
+                    IconBolt.Foreground = BrushNeonBolt;
+                    TxtWatts.Foreground = BrushNeonText;
                     break;
             }
         }
@@ -83,20 +109,21 @@ public partial class TaskbarWidgetWindow : Window
     {
         TxtWatts.Text = $"{watts:F1} W";
 
-        // Cambio sutil de borde según nivel de consumo
-        if (watts > 350)
+        int nextSeverity = watts > 350f ? 2 : (watts > 180f ? 1 : 0);
+        if (nextSeverity == _borderSeverity) return;
+
+        _borderSeverity = nextSeverity;
+        PillBorder.BorderBrush = nextSeverity switch
         {
-            PillBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // Rojo
-        }
-        else if (watts > 180)
-        {
-            PillBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11)); // Ámbar
-        }
-        else
-        {
-            // Restaurar borde temático
-            ApplyTheme(_currentTheme);
-        }
+            2 => BrushRedBorder,
+            1 => BrushAmberBorder,
+            _ => _currentTheme switch
+            {
+                ThemeManager.THEME_OLED => BrushOledBorder,
+                ThemeManager.THEME_DARK => BrushDarkBorder,
+                _ => BrushNeonBorder
+            }
+        };
     }
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

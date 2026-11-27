@@ -96,17 +96,7 @@ public static class PowerPlanScheduler
 
         _lastAppliedRule = activeRule;
 
-        // 1. Aplicar frecuencia de refresco (Hz) si está configurada en la regla
-        if (activeRule.TargetHz.HasValue && activeRule.TargetHz.Value > 0)
-        {
-            int curHz = DisplayRefreshService.GetCurrentRefreshRate();
-            if (curHz != activeRule.TargetHz.Value)
-            {
-                DisplayRefreshService.SetRefreshRate(activeRule.TargetHz.Value);
-            }
-        }
-
-        // 2. Aplicar plan de energía de Windows
+        // Aplicar plan de energía de Windows
         Guid targetGuid = ResolveGuid(activeRule, config.PreviousPowerSchemeGuid);
         var (currentGuid, currentName) = PowerPlanService.GetActiveScheme();
 

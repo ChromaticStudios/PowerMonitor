@@ -32,22 +32,26 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        AppDomain.CurrentDomain.UnhandledException += (s, ev) =>
+        void LogCrash(string error)
         {
+            try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), error); } catch { }
             try
             {
-                var ex = ev.ExceptionObject as Exception;
-                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), ex?.ToString() ?? "Unknown crash");
+                string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PowerMonitor");
+                Directory.CreateDirectory(local);
+                File.WriteAllText(Path.Combine(local, "crash.log"), error);
             }
             catch { }
+        }
+
+        AppDomain.CurrentDomain.UnhandledException += (s, ev) =>
+        {
+            var ex = ev.ExceptionObject as Exception;
+            LogCrash(ex?.ToString() ?? "Unknown crash");
         };
         DispatcherUnhandledException += (s, ev) =>
         {
-            try
-            {
-                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), ev.Exception.ToString());
-            }
-            catch { }
+            LogCrash(ev.Exception.ToString());
         };
 
         // 🇦🇷 Configurar Cultura Argentina para decimales con coma y moneda ARS
@@ -56,6 +60,15 @@ public partial class App : System.Windows.Application
         Thread.CurrentThread.CurrentUICulture = culture;
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
+
+        // Asegurar que los DataBindings de WPF respeten la cultura del hilo
+        try
+        {
+            FrameworkElement.LanguageProperty.OverrideMetadata(
+                typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(culture.IetfLanguageTag)));
+        }
+        catch { }
 
         // 💾 Inicializar rutas centralizadas y migrar datos previos si existen
         AppPaths.EnsureInitialized();
@@ -143,14 +156,6 @@ public partial class App : System.Windows.Application
         }
         catch { }
 
-        try
-        {
-            FrameworkElement.LanguageProperty.OverrideMetadata(
-                typeof(FrameworkElement),
-                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(culture.IetfLanguageTag)));
-        }
-        catch { }
-
         // Tema oscuro para LiveCharts2
         LiveCharts.Configure(cfg => cfg.AddDarkTheme());
 
@@ -163,10 +168,10 @@ public partial class App : System.Windows.Application
 
         var win = new MainWindow(vm);
 
-        // Prevenir bloqueo del apagado de Windows (Shutdown Hang)
+        // Prevenir bloqueo del apagado de Windows (Shutdown Hang < 50ms)
         SessionEnding += (s, se) =>
         {
-            try { win.ForceClose(); } catch { }
+            try { win.ForceClose(isSystemShutdown: true); } catch { }
         };
 
         bool startInTray = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase) 
@@ -177,6 +182,7 @@ public partial class App : System.Windows.Application
             win.WindowState = WindowState.Minimized;
             win.Hide();
             vm.SetWindowVisibility(false);
+            win.NotifyStartedInTray();
         }
         else
         {

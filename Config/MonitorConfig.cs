@@ -106,6 +106,8 @@ public class MonitorConfig
     public bool LowResourceMode { get; set; } = false;
     public bool AlwaysOnTop { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
+    public bool AutoMinimizeWhenHidden { get; set; } = true;
+    public int AutoMinimizeMinutes { get; set; } = 5;
     public bool ShowRealtimePanel { get; set; } = true;
     public string Theme { get; set; } = "ChromaticNeon"; // "ChromaticNeon" | "Dark" | "OLED"
     public bool TaskbarWidgetEnabled { get; set; } = false;
@@ -155,14 +157,18 @@ public class MonitorConfig
     public string BatteryChemistry { get; set; } = "LiFePO4"; // "LiFePO4" | "PlomoAcido" | "Gel" | "LitioIon"
     public string BatteryDisplayUnit { get; set; } = "Percent"; // "Percent" | "Wh" | "Ah"
     public float CurrentBatteryPercent { get; set; } = 100f; // Carga actual aproximada en el momento (0..100%)
+    /// <summary>Marca UTC del último guardado del porcentaje de batería (para estimar recarga solar mientras la PC estuvo apagada o suspendida).</summary>
+    public DateTime? LastBatterySavedUtc { get; set; } = null;
     public float InverterEfficiencyPercent { get; set; } = 88f; // Eficiencia de conversión DC-AC (85% - 92%)
     public float InverterIdleWatts { get; set; } = 18f; // Autoconsumo en vacío del inversor (15W - 35W)
     public float SolarPanelsPeakWatts { get; set; } = 800f; // Potencia pico instalada en paneles (W)
     public float SolarPeakSunHours { get; set; } = 4.5f; // Horas de Sol Pico (HSP) promedio
     public float SolarDailyEstimatedKwh { get; set; } = 3.6f; // Generación estimada por día (kWh)
     public float InverterMaxWatts { get; set; } = 3000f;  // Inversor de 3000 W
-    public string SolarStartTime { get; set; } = "09:00"; // Inicio de sol
-    public string SolarEndTime { get; set; } = "17:30";   // Fin de sol
+    public string SolarStartTime { get; set; } = "08:00"; // Inicio de sol / amanecer
+    public string SolarPeakStartTime { get; set; } = "11:30"; // Inicio de horas pico (sol pleno)
+    public string SolarPeakEndTime { get; set; } = "15:30";   // Fin de horas pico (sol pleno)
+        public string SolarEndTime { get; set; } = "17:30";   // Fin de sol
     public bool ZeroCostDuringSolarHours { get; set; } = true; // $0/kWh durante sol
     public bool BatteryAlertEnabled { get; set; } = true;
     public float BatteryAlertWatts { get; set; } = 250f;  // Alerta si PC consume > 250W fuera de sol / en batería
@@ -183,6 +189,15 @@ public class MonitorConfig
     public double WeatherLatitude { get; set; } = -34.6037;
     public double WeatherLongitude { get; set; } = -58.3816;
     public bool StormAutoEcoEnabled { get; set; } = true;
+    public string ManualWeatherCondition { get; set; } = "Auto"; // "Auto", "Clear", "PartlyCloudy", "Cloudy", "Rain", "Storm"
+
+    // ── Detección de Flujos Agénticos e IA (0.3.0) ───────────────────────────
+    public bool AgenticWorkflowDetectionEnabled { get; set; } = false;
+    public bool AgenticPreventSleepEnabled { get; set; } = true;
+    public bool AgenticAutoTurnOffScreenOnIdle { get; set; } = false;
+    public int AgenticIdleScreenOffMinutes { get; set; } = 3;
+    public bool AgenticNotifyOnCompletion { get; set; } = true;
+    public List<string> CustomAgentExecutables { get; set; } = new();
 
     // ── Gestión de Procesos & Boost Gamer (0.3.0) ───────────────────────────
     public bool GamePriorityBoostEnabled { get; set; } = true; // Subir prioridad automáticamente a juegos
@@ -205,8 +220,15 @@ public class MonitorConfig
     public string InverterWifiEndpointUrl { get; set; } = "";
     public string InverterWifiAuthToken { get; set; } = "";
     public int InverterWifiPollSeconds { get; set; } = 10;
-    public bool EcoScreenTimeoutEnabled { get; set; } = false;
+    public bool EcoScreenTimeoutEnabled { get; set; } = true;
     public int EcoScreenTimeoutMinutes { get; set; } = 5;
+    public bool ScreenAudioKeepAliveEnabled { get; set; } = true; // Mantener pantalla encendida si hay audio activo (YouTube, etc.)
+
+    // ── Temporizador de Apagado / Suspensión de PC por Inactividad (Sleep Timer) ─────
+    public bool InactivitySleepTimerEnabled { get; set; } = false;
+    public int InactivitySleepTimerMinutes { get; set; } = 120; // Minutos de inactividad de teclado/ratón antes de suspender/apagar la PC
+    public string InactivitySleepAction { get; set; } = "Suspend"; // "Suspend" (~1.5W) | "Shutdown" (0W) | "Hibernate" (0W)
+    public int InactivitySleepCountdownSeconds { get; set; } = 30; // Segundos de aviso con botón Cancelar en pantalla
 
     // ── Modo Hiper-Eco por Inactividad & Refresco Hz (0.3.0) ───────────────────
     public bool IdlePowerSaveEnabled { get; set; } = false;
@@ -388,9 +410,23 @@ public class MonitorConfig
     // ── IPC / API Local ───────────────────────────────────────────────────────────
     /// <summary>Exponer datos via Named Pipe para JARVIS u otras apps .NET.</summary>
     public bool PipeServerEnabled { get; set; } = true;
+    /// <summary>Exponer servidor HTTP REST local en http://127.0.0.1:52415 para IA, sandboxes y CMD sin permisos Admin.</summary>
+    public bool LocalApiEnabled { get; set; } = true;
 
-    public void Save(string path) =>
-        File.WriteAllText(path, JsonSerializer.Serialize(this, _opts));
+    private static readonly object _saveLock = new();
+
+    public void Save(string path)
+    {
+        lock (_saveLock)
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string json = JsonSerializer.Serialize(this, _opts);
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, path, overwrite: true);
+        }
+    }
 
     public static void Export(MonitorConfig config, string path) =>
         File.WriteAllText(path, JsonSerializer.Serialize(config, _opts));

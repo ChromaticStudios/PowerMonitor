@@ -17,11 +17,15 @@ public partial class MiniOverlayWindow : Window
         _vm = vm;
         DataContext = vm;
 
-        // Ubicar en coordenadas guardadas o en esquina superior derecha de la pantalla
+        // Ubicar en coordenadas guardadas (acotadas a la pantalla visible) o en esquina superior derecha
         if (vm.Config.OverlayX.HasValue && vm.Config.OverlayY.HasValue)
         {
-            Left = vm.Config.OverlayX.Value;
-            Top = vm.Config.OverlayY.Value;
+            double minL = SystemParameters.VirtualScreenLeft;
+            double maxL = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 80;
+            double minT = SystemParameters.VirtualScreenTop;
+            double maxT = SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 40;
+            Left = Math.Clamp(vm.Config.OverlayX.Value, minL, Math.Max(minL, maxL));
+            Top = Math.Clamp(vm.Config.OverlayY.Value, minT, Math.Max(minT, maxT));
         }
         else
         {

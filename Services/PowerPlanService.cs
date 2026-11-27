@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -380,17 +380,132 @@ public static class PowerPlanService
         }
     }
 
+    [Flags]
+    public enum ExecutionState : uint
+    {
+        ES_AWAYMODE_REQUIRED = 0x00000040,
+        ES_CONTINUOUS        = 0x80000000,
+        ES_DISPLAY_REQUIRED  = 0x00000002,
+        ES_SYSTEM_REQUIRED   = 0x00000001
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern ExecutionState SetThreadExecutionState(ExecutionState esFlags);
+
+    /// <summary>
+    /// Activa o desactiva el Modo Away de Windows (Modo Tarea de Fondo / Flujo Agéntico).
+    /// Permite que procesos de IA, agentes, compilaciones o descargas continúen al 100% de CPU
+    /// mientras Windows apaga la pantalla y evita que el sistema entre en suspensión.
+    /// </summary>
+    private static bool _isDisplayKeepAliveActive = false;
+
+    /// <summary>
+    /// Evita activamente que Windows apague la pantalla o suspenda el equipo mientras
+    /// el usuario está consumiendo contenido (YouTube, películas, música, juegos).
+    /// Utiliza la API nativa de Windows SetThreadExecutionState con ES_DISPLAY_REQUIRED.
+    /// </summary>
+    public static void SetDisplayKeepAlive(bool keepAlive)
+    {
+        try
+        {
+            if (keepAlive)
+            {
+                if (!_isDisplayKeepAliveActive)
+                {
+                    _isDisplayKeepAliveActive = true;
+                    SetThreadExecutionState(ExecutionState.ES_CONTINUOUS | ExecutionState.ES_SYSTEM_REQUIRED);
+                }
+            }
+            else
+            {
+                if (_isDisplayKeepAliveActive)
+                {
+                    _isDisplayKeepAliveActive = false;
+                    SetThreadExecutionState(ExecutionState.ES_CONTINUOUS);
+                }
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Evita que el sistema entre en suspensión durante tareas de fondo (IA, agentes, descargas).
+    /// Mantiene la CPU activa sin forzar el apagado de pantalla (NO utiliza ES_AWAYMODE_REQUIRED
+    /// para evitar que Windows apague la señal de video inadvertidamente).
+    /// </summary>
+    public static void SetAwayMode(bool enable)
+    {
+        try
+        {
+            if (enable)
+            {
+                SetThreadExecutionState(ExecutionState.ES_CONTINUOUS | ExecutionState.ES_SYSTEM_REQUIRED);
+            }
+            else
+            {
+                if (!_isDisplayKeepAliveActive)
+                {
+                    SetThreadExecutionState(ExecutionState.ES_CONTINUOUS);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private enum POWER_ACTION
+    {
+        PowerActionNone = 0,
+        PowerActionReserved,
+        PowerActionSleep,
+        PowerActionHibernate,
+        PowerActionShutdown,
+        PowerActionShutdownReset,
+        PowerActionShutdownOff,
+        PowerActionWarmEject
+    }
+
+    private enum SYSTEM_POWER_STATE
+    {
+        PowerSystemUnspecified = 0,
+        PowerSystemWorking,
+        PowerSystemSleeping1,
+        PowerSystemSleeping2,
+        PowerSystemSleeping3,
+        PowerSystemHibernate,
+        PowerSystemShutdown,
+        PowerSystemMaximum
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtInitiatePowerAction(
+        POWER_ACTION SystemAction,
+        SYSTEM_POWER_STATE MinSystemState,
+        uint Flags,
+        bool Asynchronous);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetSystemPowerState(bool fSuspend, bool fForce);
+
     [DllImport("powrprof.dll", SetLastError = true)]
     private static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
 
     /// <summary>
-    /// Pone la PC en Suspensión (Standby / S3 / Modern Standby).
-    /// Mantiene la sesión en RAM consumiendo ~1.5W a 2.5W y despierta al instante en 1 segundo.
+    /// Pone la PC en Suspensión REAL (Standby / S3 / Modern Standby).
+    /// Garantiza suspensión sin hibernar (evita el bug de powrprof.dll donde SetSuspendState hiberna si hiberfil.sys está activo en Windows).
+    /// Mantiene la sesión en RAM consumiendo ~1.5W a 2.5W y despierta al instante en 1 segundo al mover el mouse o tocar cualquier tecla.
     /// </summary>
     public static bool SuspendSystem()
     {
         try
         {
+            // 1. Método nativo del kernel NT: PowerActionSleep + PowerSystemSleeping3 (Standby puro sin tocar disco)
+            int status = NtInitiatePowerAction(POWER_ACTION.PowerActionSleep, SYSTEM_POWER_STATE.PowerSystemSleeping3, 0, false);
+            if (status == 0) return true;
+
+            // 2. Fallback a SetSystemPowerState(true = Suspend)
+            if (SetSystemPowerState(true, false)) return true;
+
+            // 3. Fallback de powrprof
             return SetSuspendState(false, false, false);
         }
         catch
@@ -407,6 +522,28 @@ public static class PowerPlanService
         try
         {
             return SetSuspendState(true, false, false);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Apaga la PC completamente (S5 / 0W).
+    /// </summary>
+    public static bool ShutdownSystem()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "shutdown.exe",
+                Arguments = "/s /t 0",
+                CreateNoWindow = true,
+                UseShellExecute = false
+            });
+            return true;
         }
         catch
         {

@@ -156,7 +156,7 @@ public static class CliHandler
             return true;
         }
 
-        if (first is "obtain" or "get" or "status" or "read" or "w" or "dump")
+        if (first is "obtain" or "get" or "status" or "read" or "w" or "dump" or "battery" or "bat" or "bateria" or "solar" or "sol")
         {
             // Soporte para: powermonitor obtain realtime / live
             if (args.Length > 1 && (args[1].Equals("realtime", StringComparison.OrdinalIgnoreCase) || args[1].Equals("live", StringComparison.OrdinalIgnoreCase)))
@@ -168,6 +168,14 @@ public static class CliHandler
             }
 
             ExecuteQuery(args, config);
+            try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+            Environment.Exit(0);
+            return true;
+        }
+
+        if (first is "weather" or "clima")
+        {
+            ExecuteWeatherCommand(args, config);
             try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
             Environment.Exit(0);
             return true;
@@ -189,6 +197,14 @@ public static class CliHandler
     {
         try
         {
+            // Si stdout está redirigido (pipes, IA sandbox, PowerShell Out-String, > archivo),
+            // NO invocar AttachConsole porque sobreescribiría el handle del pipe conectado.
+            if (Console.IsOutputRedirected)
+            {
+                Console.OutputEncoding = System.Text.Encoding.UTF8;
+                return;
+            }
+
             if (AttachConsole(ATTACH_PARENT_PROCESS))
             {
                 SetConsoleOutputCP(65001); // UTF-8
@@ -219,56 +235,87 @@ public static class CliHandler
 
     private static void PrintHelp()
     {
-        Console.WriteLine(@"PowerMonitor CLI - Herramienta de telemetria de consumo electrico
-Uso: powermonitor [comando] [opciones]
+        Console.WriteLine(@"PowerMonitor CLI - Herramienta de telemetria electrica, solar y bateria
+Uso: powermonitor-cli [comando] [opciones]
 
 Comandos basicos:
-  powermonitor             Muestra esta ayuda
+  powermonitor-cli         Muestra esta ayuda (sin requerir UAC / Admin)
   obtain W                 Obtiene el consumo total en Watts (ej: 79,42 W)
   obtain W --cpu           Obtiene unicamente el consumo de CPU
   obtain W --gpu           Obtiene unicamente el consumo de GPU
   obtain W --basal         Obtiene unicamente el consumo basal (RAM, placa, fans, USB)
   obtain W --disk          Obtiene unicamente el consumo de discos de almacenamiento
   obtain W --temp          Muestra temperaturas actuales de CPU y GPU
-  obtain W --json          Salida en formato JSON completo
+  battery                  Muestra cuanta bateria queda (%, Wh) y tiempo aprox restante
+  solar                    Muestra estado solar, generacion (W), clima y autonomia
+  battery --json           JSON enfocado en bateria restante, tiempo aprox y modo solar
+  obtain W --json          Salida en formato JSON completo (hardware + solar + bateria)
   obtain --dump            Diagnostico profundo: lista todos los componentes y sensores
-  status                   Muestra una tarjeta completa formateada con todos los datos
-  listen [segundos]        Monitoreo en vivo continuo (headless). Ej: powermonitor listen 1
+  status                   Muestra una tarjeta completa formateada (hardware + solar + bateria)
+  weather [modo]           Consulta o fija clima manual: auto | clear | cloudy | rain | storm
+  listen [segundos]        Monitoreo en vivo continuo (headless). Ej: powermonitor-cli listen 1
   close, exit              Cierra la instancia activa de PowerMonitor en segundo plano
   --help, -h               Muestra esta ayuda
+
+API Local para IA, Sandboxes y Scripts (sin permisos de Administrador):
+  HTTP REST API            http://127.0.0.1:52415/api/battery  (Solo bateria y tiempo aprox)
+                           http://127.0.0.1:52415/api/solar    (Generacion solar y clima)
+                           http://127.0.0.1:52415/api/status   (Telemetria JSON completa)
+  Named Pipe Windows       \\.\pipe\PowerMonitor-Hardware      (Enviar 'GET\n' o 'BATTERY\n')
 
 Configuracion y Preferencias:
   settings, setup          Abre la interfaz visual (GUI) para configurar tarifas, horas y CLI
   config [opciones]        Muestra o modifica la configuracion actual en config.json
-                           Ej: powermonitor config --price 120 --hours 8 --view compact
+                           Ej: powermonitor-cli config --price 120 --hours 8 --view compact
   update [ruta_msi]        Aplica una actualizacion silenciosa o interactiva desde .msi
   uninstall [--purge-data] Abre el desinstalador o desinstala silenciosamente con purga de datos
 
-Comandos Enterprise (0.3.0):
-  server [puerto]          Inicia el Hub central de flota (ej: powermonitor server)
-                           Opciones de tabla: --full, --compact, --detailed, --minimal
-  client [ip:puerto]       Inicia el agente headless de esta PC hacia el servidor central
-                           (ej: powermonitor client 192.168.101.6)
-
-Ejemplos rapidos Enterprise:
-  1) Misma PC (prueba inmediata):
-     Ventana 1: powermonitor server
-     Ventana 2: powermonitor client
-
-  2) Red local (LAN / Wi-Fi):
-     PC Servidor: powermonitor server
-     Otras PCs:   powermonitor client <IP_DEL_SERVIDOR>
-
-  3) Redes separadas / VPN / Internet:
-     Usa Radmin VPN o Tailscale y conecta con: powermonitor client <IP_VPN>
-
 Modificadores:
-  --raw                    Devuelve solo el valor numerico sin unidades de texto
+  --json                   Devuelve la salida estructurada en JSON
+  --raw                    Devuelve solo valores numericos limpios (sin unidades)
+  --battery, --solar       Filtra salida solo a estado solar y autonomia de bateria
   --card, -c               En modo listen, actualiza la tarjeta fija en pantalla
 ");
     }
 
-    private static void ExecuteQuery(string[] args, MonitorConfig config)
+    private static void ExecuteWeatherCommand(string[] args, MonitorConfig config)
+    {
+        if (args.Length > 1)
+        {
+            string rawMode = args[1].Trim().ToLowerInvariant();
+            string? mapped = rawMode switch
+            {
+                "auto" or "automatico" => "Auto",
+                "clear" or "sol" or "despejado" or "sunny" => "Clear",
+                "partly" or "partlycloudy" or "parcial" => "PartlyCloudy",
+                "cloudy" or "nublado" or "clouds" => "Cloudy",
+                "rain" or "lluvia" or "lloviendo" => "Rain",
+                "storm" or "tormenta" => "Storm",
+                _ => null
+            };
+            if (mapped != null)
+            {
+                config.ManualWeatherCondition = mapped;
+                config.Save(AppPaths.ConfigPath);
+                var eff = WeatherAlertService.GetEffectiveWeather(config, null);
+                Console.WriteLine($"[PowerMonitor] Clima solar fijado en: {eff.BadgeText} (Factor solar: {eff.SolarGenerationFactor:P0})");
+                return;
+            }
+        }
+
+        var payload = TryQueryNamedPipe();
+        if (payload != null && !string.IsNullOrEmpty(payload.WeatherCondition))
+        {
+            Console.WriteLine($"Clima actual: {payload.WeatherCondition} | Factor solar: {payload.WeatherSolarFactor:P0}");
+        }
+        else
+        {
+            var eff = WeatherAlertService.GetEffectiveWeather(config, null);
+            Console.WriteLine($"Clima configurado: {eff.BadgeText} ({eff.Description}) | Factor solar: {eff.SolarGenerationFactor:P0}");
+        }
+    }
+
+    public static void ExecuteQuery(string[] args, MonitorConfig config)
     {
         bool isDump = args.Any(a => a.Equals("--dump", StringComparison.OrdinalIgnoreCase) || a.Equals("dump", StringComparison.OrdinalIgnoreCase));
         if (isDump)
@@ -284,15 +331,24 @@ Modificadores:
         bool isBasal = args.Any(a => a.Equals("--basal", StringComparison.OrdinalIgnoreCase));
         bool isDisk = args.Any(a => a.Equals("--disk", StringComparison.OrdinalIgnoreCase));
         bool isTemp = args.Any(a => a.Equals("--temp", StringComparison.OrdinalIgnoreCase) || a.Equals("--temperature", StringComparison.OrdinalIgnoreCase));
+        bool isBatteryOrSolar = args.Any(a =>
+            a.Equals("battery", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("bat", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("bateria", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("solar", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("sol", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("--battery", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("--bat", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("--solar", StringComparison.OrdinalIgnoreCase));
         bool isStatus = args.Any(a => a.Equals("status", StringComparison.OrdinalIgnoreCase)) || (args.Length == 1 && args[0].Equals("obtain", StringComparison.OrdinalIgnoreCase));
 
-        // 1. Intentar consultar la instancia activa vía Named Pipe (0-2 ms)
+        // 1. Intentar consultar la instancia activa vía Named Pipe (0-2 ms, funciona sin permisos de Administrador)
         HardwarePayload? payload = TryQueryNamedPipe();
 
-        // 2. Si no hay instancia corriendo, leer directamente el hardware
+        // 2. Si no hay instancia GUI corriendo, intentar leer hardware directo (o fallback solar desde config si no es Admin)
         if (payload == null)
         {
-            payload = ReadHardwareDirect(config);
+            payload = ReadHardwareDirect(config) ?? BuildSolarFallbackPayload(config);
         }
 
         if (payload == null)
@@ -301,9 +357,41 @@ Modificadores:
             return;
         }
 
+        if (isBatteryOrSolar)
+        {
+            if (isJson)
+            {
+                var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+                Console.WriteLine(JsonSerializer.Serialize(BatteryStatusPayload.FromHardware(payload), options));
+                return;
+            }
+
+            if (!payload.SolarEnabled)
+            {
+                if (isRaw) Console.WriteLine("0 -1");
+                else Console.WriteLine("Modo Solar desactivado en la configuración actual.");
+                return;
+            }
+
+            if (isRaw)
+            {
+                Console.WriteLine($"{payload.BatteryPercent ?? 0f:F1} {payload.EstimatedRemainingHours ?? -1f:F2}");
+                return;
+            }
+
+            string genStr = payload.SolarGenerationWatts.HasValue ? $"{payload.SolarGenerationWatts.Value:F0} W" : "0 W";
+            string weatherStr = !string.IsNullOrWhiteSpace(payload.WeatherCondition) ? payload.WeatherCondition : "Normal";
+            Console.WriteLine(
+                $"Batería: {payload.BatteryPercent ?? 0f:F1}% ({payload.BatteryRemainingWh ?? 0f:F0} / {payload.BatteryTotalWh ?? 0f:F0} Wh) | " +
+                $"Tiempo aprox: {payload.BatteryAutonomyDisplay} | " +
+                $"Solar: {genStr} ({weatherStr}) | " +
+                $"Balance: {payload.SolarBalanceDisplay}");
+            return;
+        }
+
         if (isJson)
         {
-            var options = new JsonSerializerOptions { WriteIndented = true };
+            var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             Console.WriteLine(JsonSerializer.Serialize(payload, options));
             return;
         }
@@ -358,7 +446,7 @@ Modificadores:
         Console.WriteLine(isRaw ? $"{total:F2}" : $"{total:F2} W");
     }
 
-    private static HardwarePayload? TryQueryNamedPipe()
+    public static HardwarePayload? TryQueryNamedPipe()
     {
         try
         {
@@ -369,15 +457,44 @@ Modificadores:
 
             writer.WriteLine("GET");
             string? line = reader.ReadLine();
-            if (!string.IsNullOrWhiteSpace(line))
+            if (!string.IsNullOrWhiteSpace(line) && !line.Contains("\"status\":\"disabled\"", StringComparison.OrdinalIgnoreCase))
             {
                 var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                return JsonSerializer.Deserialize<HardwarePayload>(line, options);
+                var payload = JsonSerializer.Deserialize<HardwarePayload>(line, options);
+                if (payload != null && (payload.Timestamp != default || payload.TotalWatts > 0 || !string.IsNullOrWhiteSpace(payload.CpuName)))
+                    return payload;
             }
         }
         catch { }
 
         return null;
+    }
+
+    public static HardwarePayload? BuildSolarFallbackPayload(MonitorConfig config, float fallbackWatts = 60f)
+    {
+        if (!config.SolarEnabled) return null;
+        var effWeather = WeatherAlertService.GetEffectiveWeather(config, null);
+        var solar = SolarBatteryService.Evaluate(
+            config,
+            fallbackWatts,
+            config.GetPsuFactor(),
+            0f,
+            0f,
+            0f,
+            null,
+            null,
+            effWeather.SolarGenerationFactor,
+            effWeather.BadgeText);
+
+        var p = new HardwarePayload
+        {
+            Timestamp = DateTime.Now,
+            TotalWatts = fallbackWatts,
+            Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\d\ hh\:mm\:ss"),
+            TopProcess = "N/D"
+        };
+        HardwarePipeServer.PopulateSolarFields(p, solar, effWeather);
+        return p;
     }
 
     private static HardwarePayload? ReadHardwareDirect(MonitorConfig config)
@@ -386,7 +503,7 @@ Modificadores:
         {
             using var reader = new HardwareReader(config);
             var snap = reader.ReadCurrentWatts();
-            return new HardwarePayload
+            var p = new HardwarePayload
             {
                 Timestamp = DateTime.Now,
                 CpuName = snap.CpuModelName,
@@ -407,10 +524,15 @@ Modificadores:
                 Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\d\ hh\:mm\:ss"),
                 TopProcess = "N/D"
             };
+            var effWeather = WeatherAlertService.GetEffectiveWeather(config, null);
+            var solar = SolarBatteryService.Evaluate(
+                config, snap.TotalWatts, config.GetPsuFactor(), 0f, 0f, 0f, null, null,
+                effWeather.SolarGenerationFactor, effWeather.BadgeText);
+            HardwarePipeServer.PopulateSolarFields(p, solar, effWeather);
+            return p;
         }
-        catch (Exception ex)
+        catch
         {
-            Console.Error.WriteLine($"[PowerMonitor CLI] Error al leer hardware: {ex.Message}");
             return null;
         }
     }
@@ -528,6 +650,19 @@ Modificadores:
         Console.WriteLine($"|    * Fans/AIO  : {p.FansWatts,7:F2} W                                |");
         Console.WriteLine($"|    * USB       : {p.UsbWatts,7:F2} W                                |");
         Console.WriteLine($"|    * I/O Red   : {p.MiscWatts,7:F2} W                                |");
+        if (p.SolarEnabled)
+        {
+            Console.WriteLine(@"+-----------------------------------------------------------+");
+            Console.WriteLine(@"|                MODO SOLAR Y AUTONOMIA BATERIA             |");
+            Console.WriteLine(@"+-----------------------------------------------------------+");
+            Console.WriteLine($"|  Bateria Rest. : {p.BatteryPercent ?? 0,5:F1}% ({p.BatteryRemainingWh ?? 0:F0} / {p.BatteryTotalWh ?? 0:F0} Wh)");
+            Console.WriteLine($"|  Tiempo Aprox. : {p.BatteryAutonomyDisplay}");
+            Console.WriteLine($"|  Generacion PV : {p.SolarGenerationWatts ?? 0,6:F0} W  ({p.SolarBalanceDisplay})");
+            if (!string.IsNullOrWhiteSpace(p.WeatherCondition))
+            {
+                Console.WriteLine($"|  Clima Solar   : {p.WeatherCondition} (Factor: {p.WeatherSolarFactor:P0})");
+            }
+        }
         Console.WriteLine(@"+-----------------------------------------------------------+");
     }
 

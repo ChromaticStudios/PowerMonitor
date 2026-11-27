@@ -584,7 +584,7 @@
                             </StackPanel>
                             <Button Grid.Column="1" Content="✕ Cancelar (Posponer 10 min)"
                                     Command="{Binding CancelCriticalBatteryCommand}"
-                                    Style="{StaticResource DangerBtn}" Padding="12,5" FontSize="11" Margin="10,0,0,0"/>
+                                    Style="{StaticResource ActionBtn}" Padding="12,5" FontSize="11" Margin="10,0,0,0"/>
                         </Grid>
                     </Border>
 
@@ -728,7 +728,6 @@
                                         <TextBlock Text="{Binding SolarBalanceDisplay}" FontSize="10" FontWeight="SemiBold" Foreground="#3FB950"/>
                                     </Border>
                                     <Border Background="#1f242c" CornerRadius="4" Padding="7,3"
-                                            Visibility="{Binding WeatherAlertsEnabled, Converter={StaticResource BoolToVis}}"
                                             ToolTip="{Binding WeatherDescription}">
                                         <TextBlock Text="{Binding WeatherBadgeText}" FontSize="10" FontWeight="SemiBold" Foreground="#58a6ff"/>
                                     </Border>
@@ -746,9 +745,9 @@
 
                                 <!-- Columna 1: Autonomía y Drenaje DC Real -->
                                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                    <TextBlock Text="AUTONOMÍA EN BATERÍA" FontSize="10" Foreground="{DynamicResource TxtMuted}" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding SolarAutonomyDisplay}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TxtPrimary}" Margin="0,2,0,0"/>
-                                    <TextBlock Text="{Binding BatteryDrainWattsDisplay, StringFormat='⚡ Drenaje real: {0}'}" FontSize="10" Foreground="{DynamicResource TxtMuted}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding SolarAutonomyHeader}" FontSize="10" Foreground="{DynamicResource TxtMuted}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding SolarAutonomyDisplay}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TxtPrimary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding BatteryDrainWattsDisplay}" FontSize="10" Foreground="{DynamicResource TxtMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
 
                                 <!-- Columna 2: Carga de Batería con Mini Barra y Presets Rápidos -->
@@ -767,6 +766,16 @@
                                         <Button Content="75%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="75" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0"/>
                                         <Button Content="85%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="85" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0" ToolTip="Carga óptima de preservación de celdas (80-90%)"/>
                                         <Button Content="100%" Command="{Binding SetBatteryPercentCommand}" CommandParameter="100" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9"/>
+                                    </StackPanel>
+
+                                    <!-- Selector rápido de clima / lluvia manual o automático -->
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+                                        <TextBlock Text="Clima:" FontSize="9" Foreground="{DynamicResource TxtMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <Button Content="Auto" Command="{Binding SetWeatherConditionCommand}" CommandParameter="Auto" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0" ToolTip="Detección automática satelital (Open-Meteo)"/>
+                                        <Button Content="☀️" Command="{Binding SetWeatherConditionCommand}" CommandParameter="Clear" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0" ToolTip="Forzar Sol Pleno (100% generación solar)"/>
+                                        <Button Content="☁️" Command="{Binding SetWeatherConditionCommand}" CommandParameter="Cloudy" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" Margin="0,0,2,0" ToolTip="Forzar Muy Nublado (~22% generación solar)"/>
+                                        <Button Content="🌧️ Lluvia" Command="{Binding SetWeatherConditionCommand}" CommandParameter="Rain" Style="{StaticResource ActionBtn}" Padding="5,1" FontSize="9" Margin="0,0,2,0" ToolTip="Forzar Lluvia activa (~10% generación solar, casi no carga)"/>
+                                        <Button Content="⛈️" Command="{Binding SetWeatherConditionCommand}" CommandParameter="Storm" Style="{StaticResource ActionBtn}" Padding="4,1" FontSize="9" ToolTip="Forzar Tormenta severa (~5% generación solar)"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>
@@ -811,21 +820,23 @@
                                                    FontSize="10" Foreground="#e3b341" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                         <Button Content="🌿 Limitar proceso (EcoQoS)" Style="{StaticResource ActionBtn}"
                                                 Command="{Binding ThrottleCurrentVampireCommand}"
-                                                Visibility="{Binding HasEnergyVampireNotice, Converter={StaticResource BoolToVis}}"
+                                                Visibility="{Binding CanThrottleCurrentVampire, Converter={StaticResource BoolToVis}}"
                                                 Padding="6,2" FontSize="10" Margin="0,4,0,0" HorizontalAlignment="Left"/>
                                     </StackPanel>
                                     <Button Grid.Column="1" Command="{Binding ToggleEcoModeCommand}" Margin="10,0,0,0" VerticalAlignment="Center">
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource ActionBtn}">
-                                                <Setter Property="Content" Value="⚡ Plan Normal"/>
+                                                <Setter Property="Content" Value="🌿 Activar Modo ECO"/>
                                                 <Setter Property="Padding" Value="10,4"/>
-                                                <Setter Property="BorderBrush" Value="#30363d"/>
+                                                <Setter Property="BorderBrush" Value="#238636"/>
+                                                <Setter Property="Foreground" Value="#3fb950"/>
+                                                <Setter Property="Background" Value="#162b1d"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsEcoModeActive}" Value="True">
-                                                        <Setter Property="Content" Value="🌿 Modo Eco Activo"/>
-                                                        <Setter Property="Foreground" Value="#3fb950"/>
-                                                        <Setter Property="BorderBrush" Value="#238636"/>
-                                                        <Setter Property="Background" Value="#1c2d20"/>
+                                                        <Setter Property="Content" Value="⚡ Restaurar Plan Normal"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource TxtPrimary}"/>
+                                                        <Setter Property="BorderBrush" Value="#30363d"/>
+                                                        <Setter Property="Background" Value="#21262d"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -1415,6 +1426,8 @@
                                           IsChecked="{Binding ProgressiveWarmupEnabled}"
                                           ToolTip="Inicia en prioridad Idle y va subiendo suavemente a medida que Windows estabiliza los procesos." Margin="0,0,0,4"/>
                             </StackPanel>
+                            <CheckBox Content="🌐 API Local HTTP REST (http://127.0.0.1:52415/api/battery — sin Admin, para IA/CMD)"
+                                      IsChecked="{Binding LocalApiEnabled}" Margin="0,0,0,6"/>
                             <CheckBox Content="🔌 Servidor Local Named Pipe (PowerMonitor-Hardware)"
                                       IsChecked="{Binding PipeServerEnabled}" Margin="0,0,0,6"/>
                             <CheckBox Content="Siempre al frente (Always on Top)"
@@ -1698,7 +1711,7 @@
                                             <TextBlock Grid.Column="2" Text="  Ej: 3.60 kWh (calculado: Wp x HSP / 1000)" Foreground="{StaticResource TxtMuted}" FontSize="10" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                         </Grid>
 
-                                        <!-- Horario de Sol -->
+                                        <!-- Horario de Sol y Rango de Horas Pico -->
                                         <Grid Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="220"/>
@@ -1706,10 +1719,25 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="Horario de Ventana Solar:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center"/>
-                                            <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="60" Text="{Binding SolarStartTime, UpdateSourceTrigger=LostFocus}"/>
+                                            <TextBlock Grid.Column="0" Text="Ventana Solar (Amanecer / Ocaso):" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                            <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="56" Text="{Binding SolarStartTime, UpdateSourceTrigger=LostFocus}" ToolTip="Hora de amanecer / inicio de generación (ej: 08:00)"/>
                                             <TextBlock Grid.Column="2" Text="  hasta  " Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center"/>
-                                            <TextBox Grid.Column="3" Style="{StaticResource DarkInput}" Width="60" Text="{Binding SolarEndTime, UpdateSourceTrigger=LostFocus}"/>
+                                            <TextBox Grid.Column="3" Style="{StaticResource DarkInput}" Width="56" Text="{Binding SolarEndTime, UpdateSourceTrigger=LostFocus}" ToolTip="Hora de puesta de sol / fin a 0W (ej: 19:30)"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="220"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Rango Horas Pico (Sol Pleno):" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                            <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Width="56" Text="{Binding SolarPeakStartTime, UpdateSourceTrigger=LostFocus}" ToolTip="Inicio de sol pico (ej: 11:30)"/>
+                                            <TextBlock Grid.Column="2" Text="  hasta  " Foreground="{StaticResource TxtMuted}" VerticalAlignment="Center"/>
+                                            <TextBox Grid.Column="3" Style="{StaticResource DarkInput}" Width="56" Text="{Binding SolarPeakEndTime, UpdateSourceTrigger=LostFocus}" ToolTip="Fin de sol pico (ej: 15:30)"/>
+                                            <TextBlock Grid.Column="4" Text="  (Ventana de 3 a 6 horas de máxima radiación)" Foreground="{StaticResource TxtMuted}" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                         </Grid>
 
                                         <CheckBox Content="Tarifa $0 en horario solar (computa ahorro solar autogenerado)"
@@ -1729,17 +1757,6 @@
                                         <CheckBox Content="⚡ Desactivar Turbo Boost en Modo Eco (limitar CPU al 99% p/ ahorrar 20W-40W)"
                                                   IsChecked="{Binding EcoCapCpuBoostEnabled}" Margin="0,0,0,8"
                                                   ToolTip="Limita el estado máximo del procesador al 99% durante el plan Economizador, apagando frecuencias Turbo y bajando voltajes drásticamente. Al volver a plan Equilibrado/Juegos se restaura automáticamente al 100%."/>
-
-                                        <CheckBox Content="🖥️ Suspender pantalla/TV automáticamente por inactividad (ahorro de 25W-85W)"
-                                                  IsChecked="{Binding EcoScreenTimeoutEnabled}" Margin="0,0,0,4"
-                                                  ToolTip="Suspende la pantalla tras los minutos seleccionados de inactividad de teclado/ratón. Al mover el mouse se reenciende al instante. Nunca se suspende durante videojuegos."/>
-                                        <StackPanel Orientation="Horizontal" Margin="24,0,0,8"
-                                                    Visibility="{Binding EcoScreenTimeoutEnabled, Converter={StaticResource BoolToVis}}">
-                                            <TextBox Style="{StaticResource DarkInput}" Width="50"
-                                                     Text="{Binding EcoScreenTimeoutMinutes, UpdateSourceTrigger=LostFocus}"/>
-                                            <TextBlock Text=" minutos de inactividad antes de suspender la pantalla"
-                                                       Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                        </StackPanel>
 
                                         <CheckBox Content="🛡️ Suspender/Hibernar PC de forma segura si la batería solar cae a nivel crítico"
                                                   IsChecked="{Binding BatteryCriticalActionEnabled}" Margin="0,0,0,4"
@@ -1778,6 +1795,19 @@
                                                 <Button Content="🔄 Probar Clima" Command="{Binding RefreshWeatherCommand}" Style="{StaticResource ActionBtn}" Padding="6,2" FontSize="10" Margin="8,0,0,0"/>
                                                 <TextBlock Text="{Binding WeatherDescription}" Foreground="#58a6ff" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                             </StackPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Orientation="Horizontal" Margin="24,0,0,8">
+                                            <TextBlock Text="Clima / Radiación Solar:" Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <ComboBox SelectedValue="{Binding ManualWeatherCondition, Mode=TwoWay}" SelectedValuePath="Tag" Width="230" Height="24" FontSize="11"
+                                                      ToolTip="Permite dejar la detección automática de Open-Meteo o forzar manualmente el clima actual (ej. lluvia para reducir carga estimada).">
+                                                <ComboBoxItem Content="🌐 Automático (Open-Meteo Satelital)" Tag="Auto"/>
+                                                <ComboBoxItem Content="☀️ Sol Pleno / Despejado (100% solar)" Tag="Clear"/>
+                                                <ComboBoxItem Content="⛅ Parcialmente Nublado (~72% solar)" Tag="PartlyCloudy"/>
+                                                <ComboBoxItem Content="☁️ Muy Nublado (~22% solar)" Tag="Cloudy"/>
+                                                <ComboBoxItem Content="🌧️ Lluvia Activa (~10% solar)" Tag="Rain"/>
+                                                <ComboBoxItem Content="⛈️ Tormenta Severa (~5% solar)" Tag="Storm"/>
+                                            </ComboBox>
                                         </StackPanel>
 
                                         <CheckBox Content="Avisarme si la PC consume más de:"
@@ -1914,9 +1944,7 @@
                                                         <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="65"/>
                                                         <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="155"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="110"/>
+                                                        <ColumnDefinition Width="180"/>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
@@ -1930,16 +1958,8 @@
                                                               DisplayMemberPath="DisplayName"
                                                               Height="24" FontSize="11"
                                                               ToolTip="Planes de energía reales y personalizados detectados en este Windows"/>
-                                                    <TextBlock Grid.Column="4" Text=" Hz:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,4,0"/>
-                                                    <ComboBox Grid.Column="5" Style="{StaticResource DarkComboBox}"
-                                                              ItemsSource="{Binding DataContext.AvailableRefreshRateOptions, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                              SelectedValuePath="Hz"
-                                                              SelectedValue="{Binding TargetHz, Mode=TwoWay}"
-                                                              DisplayMemberPath="Display"
-                                                              Height="24" FontSize="11"
-                                                              ToolTip="Tasa de refresco real soportada por el monitor conectado"/>
-                                                    <TextBox Grid.Column="6" Style="{StaticResource DarkInput}" Text="{Binding Label, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24" Margin="8,0,8,0" ToolTip="Etiqueta descriptiva"/>
-                                                    <Button Grid.Column="7" Content="✕" Width="22" Height="22" FontSize="10" Style="{StaticResource ActionBtn}"
+                                                    <TextBox Grid.Column="4" Style="{StaticResource DarkInput}" Text="{Binding Label, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24" Margin="8,0,8,0" ToolTip="Etiqueta descriptiva del horario"/>
+                                                    <Button Grid.Column="5" Content="✕" Width="22" Height="22" FontSize="10" Style="{StaticResource ActionBtn}"
                                                             Padding="0" Foreground="#f85149"
                                                             Command="{Binding DataContext.RemoveScheduleRuleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}" ToolTip="Eliminar horario"/>
@@ -1977,43 +1997,42 @@
 
                             <Separator Background="{DynamicResource BgBorder}" Margin="0,12,0,12"/>
 
-                            <!-- Hiper-Eco por Inactividad de Usuario -->
-                            <CheckBox Content="💤 Modo Hiper-Eco por Inactividad del Usuario (Ahorro Extremo)"
-                                      IsChecked="{Binding IdlePowerSaveEnabled}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                            <StackPanel Visibility="{Binding IdlePowerSaveEnabled, Converter={StaticResource BoolToVis}}" Margin="24,0,0,4">
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="55"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Activar tras:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBox Grid.Column="1" Style="{StaticResource DarkInput}" Text="{Binding IdleMinutesThreshold, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
-                                    <TextBlock Grid.Column="2" Text=" minutos sin uso de mouse ni teclado" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                </Grid>
+                            <!-- Ahorro Automático por Inactividad -->
+                            <TextBlock Text="💤 Ahorro Automático por Inactividad" FontWeight="SemiBold" FontSize="11" Foreground="#388bfd" Margin="0,0,0,8"/>
 
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="130"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Bajar tasa de refresco a:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBox}"
-                                              ItemsSource="{Binding SupportedRefreshRateOptions}"
-                                              SelectedValuePath="Hz"
-                                              SelectedValue="{Binding IdleTargetHz, Mode=TwoWay}"
-                                              DisplayMemberPath="Display"
-                                              Height="24" FontSize="11"
-                                              ToolTip="Tasa de refresco real soportada por el monitor"/>
-                                    <TextBlock Grid.Column="2" Text=" (mínima soportada por el monitor para reposo)" Foreground="{StaticResource TxtMuted}" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                </Grid>
-
-                                <CheckBox Content="🌿 Cambiar automáticamente a plan Economizador (Hiper-Eco)"
-                                          IsChecked="{Binding IdleSwitchToEcoPlan}" Margin="0,0,0,4"/>
-                                <TextBlock Text="⚡ Al tocar el ratón o presionar cualquier tecla, el monitor y el plan de energía vuelven inmediatamente a sus valores originales sin interrupciones."
-                                           Foreground="#3FB950" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <!-- 1. Plan de energía Eco por inactividad -->
+                            <CheckBox Content="🌿 Cambiar automáticamente a Modo Eco por inactividad"
+                                      IsChecked="{Binding IdlePowerSaveEnabled}" Margin="0,0,0,4"
+                                      ToolTip="Activa el plan Economizador cuando dejas de usar la PC. Al mover el ratón o tocar cualquier tecla, se restaura inmediatamente tu plan original."/>
+                            <StackPanel Orientation="Horizontal" Margin="24,0,0,8"
+                                        Visibility="{Binding IdlePowerSaveEnabled, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Cambiar a Eco tras:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox Style="{StaticResource DarkInput}" Width="45"
+                                         Text="{Binding IdleMinutesThreshold, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
+                                <TextBlock Text=" minutos sin uso de teclado ni ratón"
+                                           Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </StackPanel>
+
+                            <!-- 2. Suspender pantalla por inactividad -->
+                            <CheckBox Content="🖥️ Suspender pantalla automáticamente por inactividad (Ahorro de 25W-85W)"
+                                      IsChecked="{Binding EcoScreenTimeoutEnabled}" Margin="0,0,0,4"
+                                      ToolTip="Apaga la pantalla tras los minutos seleccionados de inactividad de teclado/ratón. Al mover el mouse o tocar cualquier tecla, se reenciende al instante. Nunca se suspende durante videojuegos."/>
+                            <StackPanel Orientation="Horizontal" Margin="24,0,0,8"
+                                        Visibility="{Binding EcoScreenTimeoutEnabled, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Apagar pantalla tras:" Foreground="{StaticResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox Style="{StaticResource DarkInput}" Width="45"
+                                         Text="{Binding EcoScreenTimeoutMinutes, UpdateSourceTrigger=LostFocus}" FontSize="11" Height="24"/>
+                                <TextBlock Text=" minutos de inactividad"
+                                           Foreground="{DynamicResource TxtMuted}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            </StackPanel>
+
+                            <!-- 3. Audio Keepalive -->
+                            <CheckBox Content="🔊 No suspender pantalla si hay música o videos reproduciéndose (YouTube, Spotify, etc.)"
+                                      IsChecked="{Binding ScreenAudioKeepAliveEnabled}"
+                                      Margin="0,0,0,6"/>
+
+                            <TextBlock Text="⚡ Al tocar el ratón o presionar cualquier tecla, la pantalla y el plan de energía original se restauran instantáneamente."
+                                       Foreground="#3FB950" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Border>
 

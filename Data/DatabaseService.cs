@@ -23,8 +23,10 @@ public sealed class DatabaseService : IDisposable
 
         _conn = new SqliteConnection($"Data Source={dbPath}");
         _conn.Open();
+        Exec("PRAGMA busy_timeout=5000;");
         Exec("PRAGMA journal_mode=WAL;");
         Exec("PRAGMA synchronous=NORMAL;");
+        Exec("PRAGMA wal_autocheckpoint=200;");
         Exec("PRAGMA cache_size=-4096;");
         InitSchema();
     }
@@ -109,6 +111,13 @@ public sealed class DatabaseService : IDisposable
     {
         lock (Lock)
         {
+            try
+            {
+                using var cmd = _conn.CreateCommand();
+                cmd.CommandText = "PRAGMA wal_checkpoint(PASSIVE);";
+                cmd.ExecuteNonQuery();
+            }
+            catch { }
             _conn.Close();
             _conn.Dispose();
         }
@@ -339,7 +348,7 @@ public sealed class ReadingsRepository
                 sb.AppendLine("# ══════════════════════════════════════════════════════════");
             }
 
-            System.IO.File.WriteAllText(path, sb.ToString(), System.Text.Encoding.UTF8);
+            System.IO.File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         }
     }
 }

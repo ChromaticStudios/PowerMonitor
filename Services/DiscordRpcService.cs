@@ -14,6 +14,7 @@ public sealed class DiscordRpcService : IDisposable
     private readonly System.Timers.Timer _reconnectTimer;
 
     private DateTime _lastUpdate = DateTime.MinValue;
+    private readonly Timestamps _sessionStart = Timestamps.Now;
     private bool _initialized = false;
     private bool _disposed = false;
 
@@ -37,6 +38,9 @@ public sealed class DiscordRpcService : IDisposable
     private float _cachedFpsWatt = 0f;
     private string _cachedCpuModel = "";
     private string _cachedGpuModel = "";
+    private float? _cachedBatteryPct;
+    private float? _cachedSolarWatts;
+    private string _cachedAutonomy = "";
     private bool _hasCachedData;
 
     public DiscordRpcService(MonitorConfig config)
@@ -96,7 +100,10 @@ public sealed class DiscordRpcService : IDisposable
         float fps = 0f,
         float fpsPerWatt = 0f,
         string? cpuModelName = null,
-        string? gpuModelName = null)
+        string? gpuModelName = null,
+        float? batteryPercent = null,
+        float? solarWatts = null,
+        string? autonomyDisplay = null)
     {
         _cachedWatts = totalWatts;
         _cachedCpu = cpuWatts;
@@ -111,6 +118,9 @@ public sealed class DiscordRpcService : IDisposable
         _cachedFpsWatt = fpsPerWatt;
         _cachedCpuModel = cpuModelName ?? _cachedCpuModel;
         _cachedGpuModel = gpuModelName ?? _cachedGpuModel;
+        _cachedBatteryPct = batteryPercent;
+        _cachedSolarWatts = solarWatts;
+        _cachedAutonomy = autonomyDisplay ?? "";
         _hasCachedData = true;
 
         if (!_config.DiscordRpcEnabled || _client is null || !_initialized) return;
@@ -174,7 +184,7 @@ public sealed class DiscordRpcService : IDisposable
                 Type = actType,
                 Details = detail,
                 State = state,
-                Timestamps = Timestamps.Now,
+                Timestamps = _sessionStart,
                 Assets = new Assets
                 {
                     LargeImageKey = ASSET_LARGE,
@@ -201,7 +211,7 @@ public sealed class DiscordRpcService : IDisposable
                     Type = actType,
                     Details = detail,
                     State = state,
-                    Timestamps = Timestamps.Now
+                    Timestamps = _sessionStart
                 });
             }
             catch (Exception ex)
@@ -253,7 +263,7 @@ public sealed class DiscordRpcService : IDisposable
             {
                 SetStatus("⚪ Conexión perdida, reintentando...");
                 _initialized = false;
-                TearDown();
+                _ = System.Threading.Tasks.Task.Run(TearDown);
             };
 
             _client.RegisterUriScheme();
@@ -341,18 +351,31 @@ public sealed class DiscordRpcService : IDisposable
         string cleanCpuModel = !string.IsNullOrWhiteSpace(cpuModel) ? cpuModel.Trim() : "CPU";
         string cleanGpuModel = !string.IsNullOrWhiteSpace(gpuModel) ? gpuModel.Trim() : "GPU";
 
+        string cpuWStr = cpu.HasValue ? $"{cpu.Value:F1}" : "0.0";
+        string gpuWStr = gpu.HasValue ? $"{gpu.Value:F1}" : "0.0";
+        string batStr = _cachedBatteryPct.HasValue ? $"{_cachedBatteryPct.Value:F0}%" : "N/D";
+        string solarStr = _cachedSolarWatts.HasValue ? $"{_cachedSolarWatts.Value:F0} W" : "0 W";
+
         return fmt
             .Replace("{watts}", $"{watts:F1}")
             .Replace("{wall}", $"{effectiveWall:F1}")
             .Replace("{wall_watts}", $"{effectiveWall:F1}")
+            .Replace("{cpu}W", $"{cpuWStr}W")
+            .Replace("{cpu} W", $"{cpuWStr} W")
+            .Replace("{gpu}W", $"{gpuWStr}W")
+            .Replace("{gpu} W", $"{gpuWStr} W")
+            .Replace("{cpu_name}", cleanCpuModel)
+            .Replace("{cpu_model}", cleanCpuModel)
+            .Replace("{gpu_name}", cleanGpuModel)
+            .Replace("{gpu_model}", cleanGpuModel)
             .Replace("{cpu}", cleanCpuModel)
-            .Replace("{cpu_w}", cpu.HasValue ? $"{cpu.Value:F1}" : "0.0")
-            .Replace("{cpuw}", cpu.HasValue ? $"{cpu.Value:F1}" : "0.0")
-            .Replace("{cpu_watts}", cpu.HasValue ? $"{cpu.Value:F1}" : "0.0")
+            .Replace("{cpu_w}", cpuWStr)
+            .Replace("{cpuw}", cpuWStr)
+            .Replace("{cpu_watts}", cpuWStr)
             .Replace("{gpu}", cleanGpuModel)
-            .Replace("{gpu_w}", gpu.HasValue ? $"{gpu.Value:F1}" : "0.0")
-            .Replace("{gpuw}", gpu.HasValue ? $"{gpu.Value:F1}" : "0.0")
-            .Replace("{gpu_watts}", gpu.HasValue ? $"{gpu.Value:F1}" : "0.0")
+            .Replace("{gpu_w}", gpuWStr)
+            .Replace("{gpuw}", gpuWStr)
+            .Replace("{gpu_watts}", gpuWStr)
             .Replace("{cpu_temp}", cpuTemp.HasValue ? $"{cpuTemp.Value:F0}°C" : "N/D")
             .Replace("{gputemp}", gpuTemp.HasValue ? $"{gpuTemp.Value:F0}°C" : "N/D")
             .Replace("{gpu_temp}", gpuTemp.HasValue ? $"{gpuTemp.Value:F0}°C" : "N/D")
@@ -365,7 +388,10 @@ public sealed class DiscordRpcService : IDisposable
             .Replace("{uptime}", uptimeStr)
             .Replace("{game}", !string.IsNullOrWhiteSpace(gameName) ? gameName : "Escritorio")
             .Replace("{fps}", fps > 0 ? $"{fps:F0}" : "0")
-            .Replace("{fps_watt}", fpsPerWatt > 0 ? $"{fpsPerWatt:F2}" : "0");
+            .Replace("{fps_watt}", fpsPerWatt > 0 ? $"{fpsPerWatt:F2}" : "0")
+            .Replace("{battery}", batStr)
+            .Replace("{solar}", solarStr)
+            .Replace("{autonomy}", string.IsNullOrWhiteSpace(_cachedAutonomy) ? "N/D" : _cachedAutonomy);
     }
 
     public void Dispose()

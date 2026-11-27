@@ -35,8 +35,11 @@ public readonly record struct SensorSnapshot(
 public sealed class HardwareReader : IDisposable
 {
     private readonly MonitorConfig _config;
+    private readonly object _hwLock = new();
     private Computer? _computer;
     private readonly UpdateVisitor _visitor = new();
+    private DateTime _lastSnapAt = DateTime.MinValue;
+    private SensorSnapshot? _cachedSnap;
     private bool _hasDiscGpu = false;
     private string _cpuName = "CPU";
     private string _gpuName = "GPU";
@@ -104,38 +107,91 @@ public sealed class HardwareReader : IDisposable
         InitLhm();
     }
 
+    private DateTime _lastInitAttempt = DateTime.MinValue;
+
+    private bool NeedsHardwareReinit()
+    {
+        if (_computer is null) return true;
+        try
+        {
+            if (_computer.Hardware.Count == 0) return true;
+            bool hasCpu = false;
+            foreach (var hw in _computer.Hardware)
+            {
+                if (hw.HardwareType == HardwareType.Cpu) { hasCpu = true; break; }
+            }
+            return !hasCpu;
+        }
+        catch { return true; }
+    }
+
+    public void EnsureHardwareInitialized()
+    {
+        lock (_hwLock)
+        {
+            EnsureHardwareInitializedLocked();
+        }
+    }
+
+    private void EnsureHardwareInitializedLocked()
+    {
+        if (!NeedsHardwareReinit()) return;
+
+        // Debounce de 3 segundos entre reintentos para no saturar si los drivers del sistema aún están cargando
+        if ((DateTime.UtcNow - _lastInitAttempt).TotalSeconds < 3) return;
+        _lastInitAttempt = DateTime.UtcNow;
+
+        try
+        {
+            try { _computer?.Close(); } catch { }
+            _computer = null;
+            InitLhm();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[HardwareReader] Reintento de InitLhm: {ex.Message}");
+        }
+    }
+
     private void InitLhm()
     {
-        _computer = new Computer
+        try
         {
-            IsCpuEnabled = true,
-            IsGpuEnabled = true,
-            IsStorageEnabled = true,
-            IsMotherboardEnabled = true,
-            IsMemoryEnabled = false,
-            IsNetworkEnabled = false,
-            IsBatteryEnabled = false,
-            IsPsuEnabled = false,
-        };
-        _computer.Open();
-        _computer.Accept(_visitor); // warm-up
-
-        foreach (var hw in _computer.Hardware)
-        {
-            switch (hw.HardwareType)
+            _computer = new Computer
             {
-                case HardwareType.Cpu:
-                    _cpuName = hw.Name;
-                    break;
-                case HardwareType.GpuNvidia:
-                case HardwareType.GpuAmd:
-                    _hasDiscGpu = true;
-                    _gpuName = hw.Name;
-                    break;
-                case HardwareType.GpuIntel:
-                    if (!_hasDiscGpu) _gpuName = hw.Name;
-                    break;
+                IsCpuEnabled = true,
+                IsGpuEnabled = true,
+                IsStorageEnabled = true,
+                IsMotherboardEnabled = true,
+                IsMemoryEnabled = false,
+                IsNetworkEnabled = false,
+                IsBatteryEnabled = false,
+                IsPsuEnabled = false,
+            };
+            _computer.Open();
+            _computer.Accept(_visitor); // warm-up
+
+            foreach (var hw in _computer.Hardware)
+            {
+                switch (hw.HardwareType)
+                {
+                    case HardwareType.Cpu:
+                        _cpuName = hw.Name;
+                        break;
+                    case HardwareType.GpuNvidia:
+                    case HardwareType.GpuAmd:
+                        _hasDiscGpu = true;
+                        _gpuName = hw.Name;
+                        break;
+                    case HardwareType.GpuIntel:
+                        if (!_hasDiscGpu) _gpuName = hw.Name;
+                        break;
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[HardwareReader] InitLhm error: {ex.Message}");
         }
     }
 
@@ -245,116 +301,146 @@ public sealed class HardwareReader : IDisposable
 
     private SensorSnapshot ReadSingleSample()
     {
-        if (_computer is null)
-            return new SensorSnapshot(null, null, 3f, 16f, _lastBreakdown, null, null, !_hasDiscGpu, _cpuName, _gpuName);
-
-        _computer.Accept(_visitor); // un solo Accept batchea todo
-
-        float? cpuW = null, gpuW = null, cpuTemp = null, gpuTemp = null;
-        float diskW = 0f, dramW = 0f, chipsetW = 0f;
-        bool foundDram = false, foundChipset = false;
-
-        foreach (var hw in _computer.Hardware)
+        lock (_hwLock)
         {
-            switch (hw.HardwareType)
+            // Reutilizar snapshot muy reciente (< 350ms) para evitar contención si UI y API consultan a la vez
+            if (_cachedSnap.HasValue && (DateTime.UtcNow - _lastSnapAt).TotalMilliseconds < 350)
+                return _cachedSnap.Value;
+
+            EnsureHardwareInitializedLocked();
+
+            if (_computer is null)
+                return new SensorSnapshot(null, null, 3f, 16f, _lastBreakdown, null, null, !_hasDiscGpu, _cpuName, _gpuName);
+
+            try
             {
-                case HardwareType.Cpu:
-                    cpuW = FindCpuPackagePower(hw);
-
-                    var tempCandidate = FindCpuPackageTemp(hw);
-                    bool cacheValid = (DateTime.UtcNow - _lastCpuTempValidAt).TotalSeconds <= CPU_TEMP_CACHE_SECONDS;
-
-                    if (!tempCandidate.HasValue || tempCandidate.Value <= 5f || tempCandidate.Value >= 140f)
-                    {
-                        cpuTemp = (cacheValid && _cachedCpuTempC > 5f) ? _cachedCpuTempC : null;
-                    }
-                    else
-                    {
-                        cpuTemp = tempCandidate.Value;
-                        _cachedCpuTempC = cpuTemp.Value;
-                        _lastCpuTempValidAt = DateTime.UtcNow;
-                    }
-
-                    foreach (var s in GetAllSensors(hw))
-                    {
-                        if (s.SensorType == SensorType.Power && s.Value.HasValue && s.Value.Value > 0 &&
-                            (s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase) ||
-                             s.Name.Contains("DRAM", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            dramW += s.Value.Value;
-                            foundDram = true;
-                        }
-                    }
-                    break;
-
-                case HardwareType.GpuNvidia:
-                case HardwareType.GpuAmd:
-                    gpuW ??= FindGpuPower(hw);
-                    gpuTemp ??= FindGpuTemp(hw);
-                    break;
-
-                case HardwareType.GpuIntel:
-                    // RAPL Package ya la incluye → no sumar
-                    break;
-
-                case HardwareType.Storage:
-                    if (!IsUsbOrRemovable(hw))
-                        diskW += ReadDriveWatts(hw);
-                    break;
-
-                case HardwareType.Motherboard:
-                    foreach (var s in GetAllSensors(hw))
-                    {
-                        if (s.SensorType == SensorType.Power && s.Value.HasValue && s.Value.Value > 0 &&
-                            (s.Name.Contains("System", StringComparison.OrdinalIgnoreCase) ||
-                             s.Name.Contains("Chipset", StringComparison.OrdinalIgnoreCase) ||
-                             s.Name.Contains("PCH", StringComparison.OrdinalIgnoreCase) ||
-                             s.Name.Contains("Board", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            chipsetW += s.Value.Value;
-                            foundChipset = true;
-                        }
-                    }
-                    break;
+                _computer.Accept(_visitor); // un solo Accept batchea todo
             }
-        }
-
-        // Si la CPU no devolvió temperatura por RAPL/MSR, buscar en sensores de placa madre (SuperIO)
-        if (!cpuTemp.HasValue && _computer != null)
-        {
-            var mb = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Motherboard);
-            if (mb != null)
+            catch (Exception ex)
             {
-                var mbSensors = GetAllSensors(mb).Where(s =>
-                    s.SensorType == SensorType.Temperature &&
-                    s.Value.HasValue && s.Value.Value > 15f && s.Value.Value < 115f);
+                System.Diagnostics.Debug.WriteLine($"[HardwareReader] Error en Accept: {ex.Message}");
+                try { _computer?.Close(); } catch { }
+                _computer = null;
+                return new SensorSnapshot(null, null, 3f, 16f, _lastBreakdown, null, null, !_hasDiscGpu, _cpuName, _gpuName);
+            }
 
-                var mbCpuTemp = mbSensors.FirstOrDefault(s =>
-                    s.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase) ||
-                    s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase) ||
-                    s.Name.Contains("Socket", StringComparison.OrdinalIgnoreCase));
+            float? cpuW = null, gpuW = null, cpuTemp = null, gpuTemp = null;
+            float diskW = 0f, dramW = 0f, chipsetW = 0f;
+            bool foundDram = false, foundChipset = false;
 
-                if (mbCpuTemp?.Value is float val)
+            foreach (var hw in _computer.Hardware)
+            {
+                switch (hw.HardwareType)
                 {
-                    cpuTemp = val;
-                    _cachedCpuTempC = val;
-                    _lastCpuTempValidAt = DateTime.UtcNow;
+                    case HardwareType.Cpu:
+                        if (_cpuName == "CPU") _cpuName = hw.Name;
+                        cpuW = FindCpuPackagePower(hw);
+
+                        var tempCandidate = FindCpuPackageTemp(hw);
+                        bool cacheValid = (DateTime.UtcNow - _lastCpuTempValidAt).TotalSeconds <= CPU_TEMP_CACHE_SECONDS;
+
+                        if (!tempCandidate.HasValue || tempCandidate.Value <= 5f || tempCandidate.Value >= 140f)
+                        {
+                            cpuTemp = (cacheValid && _cachedCpuTempC > 5f) ? _cachedCpuTempC : null;
+                        }
+                        else
+                        {
+                            cpuTemp = tempCandidate.Value;
+                            _cachedCpuTempC = cpuTemp.Value;
+                            _lastCpuTempValidAt = DateTime.UtcNow;
+                        }
+
+                        foreach (var s in GetAllSensors(hw))
+                        {
+                            if (s.SensorType == SensorType.Power && s.Value.HasValue && s.Value.Value > 0 &&
+                                (s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase) ||
+                                 s.Name.Contains("DRAM", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                dramW += s.Value.Value;
+                                foundDram = true;
+                            }
+                        }
+                        break;
+
+                    case HardwareType.GpuNvidia:
+                    case HardwareType.GpuAmd:
+                        gpuW ??= FindGpuPower(hw);
+                        gpuTemp ??= FindGpuTemp(hw);
+                        break;
+
+                    case HardwareType.GpuIntel:
+                        // RAPL Package ya la incluye → no sumar
+                        break;
+
+                    case HardwareType.Storage:
+                        if (!IsUsbOrRemovable(hw))
+                            diskW += ReadDriveWatts(hw);
+                        break;
+
+                    case HardwareType.Motherboard:
+                        foreach (var s in GetAllSensors(hw))
+                        {
+                            if (s.SensorType == SensorType.Power && s.Value.HasValue && s.Value.Value > 0 &&
+                                (s.Name.Contains("System", StringComparison.OrdinalIgnoreCase) ||
+                                 s.Name.Contains("Chipset", StringComparison.OrdinalIgnoreCase) ||
+                                 s.Name.Contains("PCH", StringComparison.OrdinalIgnoreCase) ||
+                                 s.Name.Contains("Board", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                chipsetW += s.Value.Value;
+                                foundChipset = true;
+                            }
+                        }
+                        break;
                 }
             }
+
+            // Si la CPU no devolvió temperatura por RAPL/MSR, buscar en sensores de placa madre (SuperIO)
+            if (!cpuTemp.HasValue && _computer != null)
+            {
+                var mb = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Motherboard);
+                if (mb != null)
+                {
+                    var mbSensors = GetAllSensors(mb).Where(s =>
+                        s.SensorType == SensorType.Temperature &&
+                        s.Value.HasValue && s.Value.Value > 15f && s.Value.Value < 115f);
+
+                    var mbCpuTemp = mbSensors.FirstOrDefault(s =>
+                        s.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase) ||
+                        s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase) ||
+                        s.Name.Contains("Socket", StringComparison.OrdinalIgnoreCase));
+
+                    if (mbCpuTemp?.Value is float val)
+                    {
+                        cpuTemp = val;
+                        _cachedCpuTempC = val;
+                        _lastCpuTempValidAt = DateTime.UtcNow;
+                    }
+                }
+            }
+
+            if (diskW <= 0f) diskW = 3f;
+
+            // Si el monitor se apaga (EcoScreen o inactividad), su consumo se reduce a ~0.5W (standby)
+            float monitorWatts = 0f;
+            if (_config.MonitorPowerEstimationEnabled)
+            {
+                monitorWatts = PowerMonitor.Services.DisplayRefreshService.IsScreenOff ? 0.5f : Math.Max(0f, _config.MonitorWatts);
+            }
+
+            var breakdown = CalculateBasalBreakdown(dramW, foundDram, chipsetW, foundChipset, cpuTemp, cpuW, monitorWatts);
+            float basal = _config.BasalWattsOverride.HasValue
+                ? (_config.BasalWattsOverride.Value + monitorWatts)
+                : breakdown.Total;
+
+            _lastBasal = basal;
+            _lastBreakdown = breakdown;
+
+            var snap = new SensorSnapshot(cpuW, gpuW, diskW, basal, breakdown, cpuTemp, gpuTemp,
+                                          !_hasDiscGpu, _cpuName, _gpuName);
+            _cachedSnap = snap;
+            _lastSnapAt = DateTime.UtcNow;
+            return snap;
         }
-
-        if (diskW <= 0f) diskW = 3f;
-
-        var breakdown = CalculateBasalBreakdown(dramW, foundDram, chipsetW, foundChipset, cpuTemp, cpuW);
-        float basal = _config.BasalWattsOverride.HasValue
-            ? (_config.BasalWattsOverride.Value + (_config.MonitorPowerEstimationEnabled ? Math.Max(0f, _config.MonitorWatts) : 0f))
-            : breakdown.Total;
-
-        _lastBasal = basal;
-        _lastBreakdown = breakdown;
-
-        return new SensorSnapshot(cpuW, gpuW, diskW, basal, breakdown, cpuTemp, gpuTemp,
-                                  !_hasDiscGpu, _cpuName, _gpuName);
     }
 
     // ── Basal y Desglose Detallado ─────────────────────────────────────────────
@@ -362,7 +448,8 @@ public sealed class HardwareReader : IDisposable
     private BasalBreakdown CalculateBasalBreakdown(
         float dramSensorW, bool foundDram,
         float chipsetSensorW, bool foundChipset,
-        float? cpuTemp, float? cpuWatts)
+        float? cpuTemp, float? cpuWatts,
+        float monitorWatts)
     {
         float dram = CalculateDramPower(dramSensorW, foundDram, cpuWatts);
         float mb = CalculateMotherboardPower(chipsetSensorW, foundChipset);
@@ -370,9 +457,8 @@ public sealed class HardwareReader : IDisposable
         float cooling = fans + pump;
         float usb = CalculateUsbPower();
         float misc = _isLaptop ? 0.8f : 2.0f; // NIC, audio codec, VRM baseline
-        float monitor = _config.MonitorPowerEstimationEnabled ? Math.Max(0f, _config.MonitorWatts) : 0f;
 
-        return new BasalBreakdown(dram, mb, cooling, usb, misc, monitor);
+        return new BasalBreakdown(dram, mb, cooling, usb, misc, monitorWatts);
     }
 
     private float CalculateDramPower(float dramSensorW, bool foundDram, float? cpuWatts)
@@ -844,40 +930,50 @@ public sealed class HardwareReader : IDisposable
 
     public void DumpHardwareTree()
     {
-        if (_computer == null)
+        lock (_hwLock)
         {
-            Console.WriteLine("Computer no inicializado.");
-            return;
-        }
-
-        _computer.Accept(_visitor);
-
-        Console.WriteLine($"Plataforma: {(_isLaptop ? "Notebook / Portátil" : "PC de Escritorio (Desktop)")}");
-        Console.WriteLine($"RAM Instalada: {_installedRamGb:F1} GB");
-        Console.WriteLine();
-
-        void PrintHw(IHardware hw, int indent)
-        {
-            string pad = new string(' ', indent * 2);
-            Console.WriteLine($"{pad}▸ [{hw.HardwareType}] {hw.Name} (ID: {hw.Identifier})");
-            foreach (var s in hw.Sensors)
+            if (_computer == null)
             {
-                string val = s.Value.HasValue ? $"{s.Value.Value:F1}" : "null";
-                Console.WriteLine($"{pad}    • {s.SensorType,-11} : {s.Name,-28} = {val}");
+                Console.WriteLine("Computer no inicializado.");
+                return;
             }
-            foreach (var sub in hw.SubHardware)
-            {
-                PrintHw(sub, indent + 1);
-            }
-        }
 
-        foreach (var hw in _computer.Hardware)
-        {
-            PrintHw(hw, 0);
+            _computer.Accept(_visitor);
+
+            Console.WriteLine($"Plataforma: {(_isLaptop ? "Notebook / Portátil" : "PC de Escritorio (Desktop)")}");
+            Console.WriteLine($"RAM Instalada: {_installedRamGb:F1} GB");
+            Console.WriteLine();
+
+            void PrintHw(IHardware hw, int indent)
+            {
+                string pad = new string(' ', indent * 2);
+                Console.WriteLine($"{pad}▸ [{hw.HardwareType}] {hw.Name} (ID: {hw.Identifier})");
+                foreach (var s in hw.Sensors)
+                {
+                    string val = s.Value.HasValue ? $"{s.Value.Value:F1}" : "null";
+                    Console.WriteLine($"{pad}    • {s.SensorType,-11} : {s.Name,-28} = {val}");
+                }
+                foreach (var sub in hw.SubHardware)
+                {
+                    PrintHw(sub, indent + 1);
+                }
+            }
+
+            foreach (var hw in _computer.Hardware)
+            {
+                PrintHw(hw, 0);
+            }
         }
     }
 
-    public void Dispose() => _computer?.Close();
+    public void Dispose()
+    {
+        lock (_hwLock)
+        {
+            try { _computer?.Close(); } catch { }
+            _computer = null;
+        }
+    }
 
     // ── LHM Visitor ──────────────────────────────────────────────────────────
 

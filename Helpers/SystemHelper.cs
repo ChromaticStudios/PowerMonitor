@@ -13,14 +13,7 @@ public static class SystemHelper
 
     public static string GetExecutablePath()
     {
-        // 1. Usar siempre el binario en ejecución si es válido (evita apuntar a rutas viejas o desactualizadas)
-        string current = Environment.ProcessPath ?? "";
-        if (!string.IsNullOrEmpty(current) && File.Exists(current) && !current.Contains("Uninstall", StringComparison.OrdinalIgnoreCase))
-        {
-            return current;
-        }
-
-        // 2. Fallback a Program Files si existe una instalación del sistema
+        // 1. Prioridad máxima: Si existe la instalación oficial en Program Files, usarla siempre
         string progFilesPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             "PowerMonitor",
@@ -29,6 +22,13 @@ public static class SystemHelper
         if (File.Exists(progFilesPath))
         {
             return progFilesPath;
+        }
+
+        // 2. Fallback al binario en ejecución si es válido (modo portable o desarrollo)
+        string current = Environment.ProcessPath ?? "";
+        if (!string.IsNullOrEmpty(current) && File.Exists(current) && !current.Contains("Uninstall", StringComparison.OrdinalIgnoreCase))
+        {
+            return current;
         }
 
         return current;
@@ -46,9 +46,10 @@ public static class SystemHelper
         {
             if (enable)
             {
-                int clampedDelay = Math.Clamp(delaySeconds, 0, 300);
-                // Si el retraso es 0 o 1, se abre de forma 100% instantánea al iniciar sesión
-                string delayXml = clampedDelay > 1 ? $"<Delay>PT{clampedDelay}S</Delay>" : "";
+                // Un retraso mínimo de 5s al iniciar sesión garantiza que el subsistema gráfico D3D de Windows,
+                // el explorador de tareas y los controladores de kernel (WinRing0/NVAPI) estén 100% listos.
+                int effectiveDelay = Math.Clamp(Math.Max(delaySeconds, 5), 5, 300);
+                string delayXml = $"<Delay>PT{effectiveDelay}S</Delay>";
                 string args = startMinimized ? "--minimized" : "";
 
                 string taskXml = $@"<?xml version=""1.0"" encoding=""UTF-16""?>
@@ -86,7 +87,7 @@ public static class SystemHelper
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>false</WakeToRun>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>7</Priority>
+    <Priority>4</Priority>
   </Settings>
   <Actions Context=""Author"">
     <Exec>
