@@ -214,8 +214,8 @@ Expone las herramientas `get_battery`, `get_status` y `can_run_task(minutes)` so
    dotnet build -c Release
    ```
 3. Los ejecutables listos para usar se generarán en:
-   - `bin\Release\net10.0-windows10.0.19041.0\PowerMonitor.exe` (Desktop)
-   - `PowerMonitor.Headless\bin\Release\net10.0-windows10.0.19041.0\PowerMonitor.Headless.exe` (Headless)
+   - `src\PowerMonitor\bin\Release\net10.0-windows10.0.19041.0\PowerMonitor.exe` (Desktop)
+   - `src\PowerMonitor.Headless\bin\Release\net10.0-windows10.0.19041.0\PowerMonitor.Headless.exe` (Headless)
 
 ---
 

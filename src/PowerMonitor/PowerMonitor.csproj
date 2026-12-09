@@ -55,18 +55,6 @@
 		<Deterministic>true</Deterministic>
 	</PropertyGroup>
 
-	<!-- Excluir subproyectos de la compilación de la app principal -->
-	<ItemGroup>
-		<Compile Remove="PowerMonitor.Headless\**" />
-		<Compile Remove="PowerMonitor.Cli\**" />
-		<None Remove="PowerMonitor.Cli\**" />
-		<None Remove="PowerMonitor.Headless\**" />
-		<Compile Remove="PowerMonitor.Uninstaller\**" />
-		<None Remove="PowerMonitor.Uninstaller\**" />
-		<Page Remove="PowerMonitor.Uninstaller\**" />
-		<ApplicationDefinition Remove="PowerMonitor.Uninstaller\**" />
-	</ItemGroup>
-
 	<ItemGroup>
 		<PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
 		<PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0-preview.3.26207.106" />
@@ -86,12 +74,12 @@
 	  <Resource Include="Assets\Chromatic-Studios-Transparent.png" />
 	  <Resource Include="Assets\Chromatic-Studios-Black.jpg" />
 	  <Resource Include="Assets\Chromatic-Studios-White.jpg" />
-	  <None Update="scripts\powermonitor.cmd">
+	  <None Update="..\..\scripts\powermonitor.cmd">
 	    <Link>powermonitor.cmd</Link>
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 	  </None>
-	  <None Update="scripts\powermonitor.ps1">
+	  <None Update="..\..\scripts\powermonitor.ps1">
 	    <Link>powermonitor.ps1</Link>
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

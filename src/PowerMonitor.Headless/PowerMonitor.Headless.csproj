@@ -13,7 +13,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 
 		<!-- Metadata -->
-		<ApplicationIcon>..\Power-Monitor.ico</ApplicationIcon>
+		<ApplicationIcon>..\PowerMonitor\Power-Monitor.ico</ApplicationIcon>
 		<AssemblyName>PowerMonitor.Headless</AssemblyName>
 		<RootNamespace>PowerMonitor.Headless</RootNamespace>
 		<Version>0.4.1.0</Version>
@@ -52,20 +52,20 @@
 
 	<!-- Archivos compartidos del motor de monitoreo y telemetría de PowerMonitor -->
 	<ItemGroup>
-		<Compile Include="..\Config\MonitorConfig.cs" Link="Shared\Config\MonitorConfig.cs" />
-		<Compile Include="..\Config\AppPaths.cs" Link="Shared\Config\AppPaths.cs" />
-		<Compile Include="..\Hardware\HardwareReader.cs" Link="Shared\Hardware\HardwareReader.cs" />
-		<Compile Include="..\Services\SolarBatteryService.cs" Link="Shared\Services\SolarBatteryService.cs" />
-		<Compile Include="..\Services\WeatherAlertService.cs" Link="Shared\Services\WeatherAlertService.cs" />
-		<Compile Include="..\Services\TelemetryPayloads.cs" Link="Shared\Services\TelemetryPayloads.cs" />
-		<Compile Include="..\Services\PowerPlanService.cs" Link="Shared\Services\PowerPlanService.cs" />
-		<Compile Include="..\Services\DisplayRefreshService.cs" Link="Shared\Services\DisplayRefreshService.cs" />
-		<Compile Include="..\Services\ProcessPowerManager.cs" Link="Shared\Services\ProcessPowerManager.cs" />
-		<Compile Include="..\Services\PowerPlanScheduler.cs" Link="Shared\Services\PowerPlanScheduler.cs" />
-		<Compile Include="..\Services\InverterWifiClient.cs" Link="Shared\Services\InverterWifiClient.cs" />
-		<Compile Include="..\Services\Enterprise\EnterpriseClient.cs" Link="Shared\Enterprise\EnterpriseClient.cs" />
-		<Compile Include="..\Services\Enterprise\EnterpriseServer.cs" Link="Shared\Enterprise\EnterpriseServer.cs" />
-		<Compile Include="..\Services\Enterprise\EnterpriseNodeState.cs" Link="Shared\Enterprise\EnterpriseNodeState.cs" />
-		<Compile Include="..\Services\Enterprise\EnterpriseTelemetryPacket.cs" Link="Shared\Enterprise\EnterpriseTelemetryPacket.cs" />
+		<Compile Include="..\PowerMonitor\Config\MonitorConfig.cs" Link="Shared\Config\MonitorConfig.cs" />
+		<Compile Include="..\PowerMonitor\Config\AppPaths.cs" Link="Shared\Config\AppPaths.cs" />
+		<Compile Include="..\PowerMonitor\Hardware\HardwareReader.cs" Link="Shared\Hardware\HardwareReader.cs" />
+		<Compile Include="..\PowerMonitor\Services\SolarBatteryService.cs" Link="Shared\Services\SolarBatteryService.cs" />
+		<Compile Include="..\PowerMonitor\Services\WeatherAlertService.cs" Link="Shared\Services\WeatherAlertService.cs" />
+		<Compile Include="..\PowerMonitor\Services\TelemetryPayloads.cs" Link="Shared\Services\TelemetryPayloads.cs" />
+		<Compile Include="..\PowerMonitor\Services\PowerPlanService.cs" Link="Shared\Services\PowerPlanService.cs" />
+		<Compile Include="..\PowerMonitor\Services\DisplayRefreshService.cs" Link="Shared\Services\DisplayRefreshService.cs" />
+		<Compile Include="..\PowerMonitor\Services\ProcessPowerManager.cs" Link="Shared\Services\ProcessPowerManager.cs" />
+		<Compile Include="..\PowerMonitor\Services\PowerPlanScheduler.cs" Link="Shared\Services\PowerPlanScheduler.cs" />
+		<Compile Include="..\PowerMonitor\Services\InverterWifiClient.cs" Link="Shared\Services\InverterWifiClient.cs" />
+		<Compile Include="..\PowerMonitor\Services\Enterprise\EnterpriseClient.cs" Link="Shared\Enterprise\EnterpriseClient.cs" />
+		<Compile Include="..\PowerMonitor\Services\Enterprise\EnterpriseServer.cs" Link="Shared\Enterprise\EnterpriseServer.cs" />
+		<Compile Include="..\PowerMonitor\Services\Enterprise\EnterpriseNodeState.cs" Link="Shared\Enterprise\EnterpriseNodeState.cs" />
+		<Compile Include="..\PowerMonitor\Services\Enterprise\EnterpriseTelemetryPacket.cs" Link="Shared\Enterprise\EnterpriseTelemetryPacket.cs" />
 	</ItemGroup>
 </Project>

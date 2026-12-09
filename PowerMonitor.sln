@@ -3,13 +3,13 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.4.11612.150
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor", "PowerMonitor.csproj", "{AA7318CD-7AF1-F8D7-96DD-3A92F85B5EF1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor", "src\PowerMonitor\PowerMonitor.csproj", "{AA7318CD-7AF1-F8D7-96DD-3A92F85B5EF1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor.Headless", "PowerMonitor.Headless\PowerMonitor.Headless.csproj", "{693AD408-AB3D-4595-9EAD-BE35ABF650FD}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor.Headless", "src\PowerMonitor.Headless\PowerMonitor.Headless.csproj", "{693AD408-AB3D-4595-9EAD-BE35ABF650FD}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor.Uninstaller", "PowerMonitor.Uninstaller\PowerMonitor.Uninstaller.csproj", "{8913ED02-0920-4DB0-BB4F-4BECD386ABAA}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor.Uninstaller", "src\PowerMonitor.Uninstaller\PowerMonitor.Uninstaller.csproj", "{8913ED02-0920-4DB0-BB4F-4BECD386ABAA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor.Cli", "PowerMonitor.Cli\PowerMonitor.Cli.csproj", "{F177A181-F27C-4BBB-9C96-7BBF07083BE2}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerMonitor.Cli", "src\PowerMonitor.Cli\PowerMonitor.Cli.csproj", "{F177A181-F27C-4BBB-9C96-7BBF07083BE2}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

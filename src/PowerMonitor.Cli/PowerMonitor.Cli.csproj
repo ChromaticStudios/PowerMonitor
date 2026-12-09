@@ -19,11 +19,11 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<Compile Include="..\Config\MonitorConfig.cs" Link="Shared\Config\MonitorConfig.cs" />
-		<Compile Include="..\Config\AppPaths.cs" Link="Shared\Config\AppPaths.cs" />
-		<Compile Include="..\Services\SolarBatteryService.cs" Link="Shared\Services\SolarBatteryService.cs" />
-		<Compile Include="..\Services\WeatherAlertService.cs" Link="Shared\Services\WeatherAlertService.cs" />
-		<Compile Include="..\Services\PowerPlanService.cs" Link="Shared\Services\PowerPlanService.cs" />
-		<Compile Include="..\Services\TelemetryPayloads.cs" Link="Shared\Services\TelemetryPayloads.cs" />
+		<Compile Include="..\PowerMonitor\Config\MonitorConfig.cs" Link="Shared\Config\MonitorConfig.cs" />
+		<Compile Include="..\PowerMonitor\Config\AppPaths.cs" Link="Shared\Config\AppPaths.cs" />
+		<Compile Include="..\PowerMonitor\Services\SolarBatteryService.cs" Link="Shared\Services\SolarBatteryService.cs" />
+		<Compile Include="..\PowerMonitor\Services\WeatherAlertService.cs" Link="Shared\Services\WeatherAlertService.cs" />
+		<Compile Include="..\PowerMonitor\Services\PowerPlanService.cs" Link="Shared\Services\PowerPlanService.cs" />
+		<Compile Include="..\PowerMonitor\Services\TelemetryPayloads.cs" Link="Shared\Services\TelemetryPayloads.cs" />
 	</ItemGroup>
 </Project>

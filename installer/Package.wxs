@@ -59,7 +59,7 @@
 
     <!-- Ícono del producto en Agregar o Quitar Programas y accesos directos -->
 
-    <Icon Id="PowerMonitorIcon" SourceFile="..\Power-Monitor.ico" />
+    <Icon Id="PowerMonitorIcon" SourceFile="..\src\PowerMonitor\Power-Monitor.ico" />
 
     <Property Id="ARPPRODUCTICON" Value="PowerMonitorIcon" />
 

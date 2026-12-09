@@ -29,7 +29,7 @@
                            Timeout="3" />
 
     <!-- Ícono oficial del producto -->
-    <Icon Id="PowerMonitorHeadlessIcon" SourceFile="..\Power-Monitor.ico" />
+    <Icon Id="PowerMonitorHeadlessIcon" SourceFile="..\src\PowerMonitor\Power-Monitor.ico" />
     <Property Id="ARPPRODUCTICON" Value="PowerMonitorHeadlessIcon" />
     <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
 
