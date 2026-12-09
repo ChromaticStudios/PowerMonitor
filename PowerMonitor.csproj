@@ -80,31 +80,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Update="Chromatic-Studios-Black.ico">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Chromatic-Studios-Black.jpg">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Chromatic-Studios-White.ico">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Chromatic-Studios-White.jpg">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Power-Monitor-by-Chromatic.ico">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Power-Monitor-by-Chromatic.jpg">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
 	  <None Update="Power-Monitor.ico">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Power-Monitor.jpg">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Chromatic-Studios-Emblem.ico">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
 	  <Resource Include="Power-Monitor.ico" />
@@ -115,9 +91,6 @@
 	  <Resource Include="Assets\Chromatic-Studios-Transparent.png" />
 	  <Resource Include="Assets\Chromatic-Studios-Black.jpg" />
 	  <Resource Include="Assets\Chromatic-Studios-White.jpg" />
-	  <None Update="Assets\**">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
 	  <None Update="powermonitor.cmd">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

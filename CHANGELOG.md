@@ -28,7 +28,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 * **Cierre instantáneo al apagar Windows:** `Dispose(isSystemShutdown: true)` evita bloqueos de `winsrvext` al apagar/reiniciar usando el último snapshot en memoria (`< 50 ms`).
 * **Persistencia segura:** guardado atómico de `config.json` (`.tmp` + replace), `PRAGMA busy_timeout=5000` + `wal_autocheckpoint` en SQLite y exportación CSV con UTF-8 BOM.
 * **Correcciones varias:** `isOnBattery` real durante déficit solar, actualización de `topProcess` en bandeja sin fugas de handles, sincronización del programador horario, contador/variables de Discord RPC, clamp multi-monitor y 0 ventanas CMD durante instalaciones/actualizaciones MSI.
-* **Licencia Pública:** proyecto publicado bajo **MIT License** ([`LICENSE`](LICENSE)).
+* **Licencia Pública y Créditos:** proyecto publicado bajo **GNU GPL v3.0** ([`LICENSE`](LICENSE)) con atribuciones de dependencias en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
 

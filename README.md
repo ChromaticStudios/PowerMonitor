@@ -8,7 +8,7 @@
 [![Version](https://img.shields.io/badge/version-0.4.1-purple.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Server-0078D6.svg)](https://microsoft.com)
 [![Framework](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 [![Installer](https://img.shields.io/badge/package-WiX%20MSI%20x64-brightgreen.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases/latest)
 
 ---
@@ -218,10 +218,10 @@ Expone las herramientas `get_battery`, `get_status` y `can_run_task(minutes)` so
 
 ---
 
-## ⚖️ Licencia y Aviso de Precisión
+## ⚖️ Licencia y Créditos de Terceros
 
-Distribuido bajo la licencia **[MIT](LICENSE)**.  
-Las lecturas combinan telemetría directa de registros físicos del silicio (RAPL de Intel/AMD y NVML de NVIDIA) con modelos de estimación física para componentes secundarios. Consultá [`TERMS_AND_DISCLAIMER.md`](TERMS_AND_DISCLAIMER.md) para más detalles técnicos.
+Distribuido bajo la licencia **[GNU GPL v3.0](LICENSE)**.  
+Las lecturas combinan telemetría directa de registros físicos del silicio (RAPL de Intel/AMD y NVML de NVIDIA) con modelos de estimación física para componentes secundarios. Consultá [`TERMS_AND_DISCLAIMER.md`](TERMS_AND_DISCLAIMER.md) para más detalles técnicos y [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) para los créditos y licencias de las dependencias de código abierto (LibreHardwareMonitor, LiveCharts2, SkiaSharp, SQLite y DiscordRichPresence).
 
 ---
 
@@ -231,4 +231,4 @@ Las lecturas combinan telemetría directa de registros físicos del silicio (RAP
 - **Organización:** [Chromatic Studios](https://github.com/ChromaticStudios/PowerMonitor)
 - **Stack Tecnológico:** C# 13, .NET 10, LibreHardwareMonitor, SQLite, LiveCharts2, SkiaSharp.
 
-© 2026 **Chromatic Studios**. Licencia [MIT](LICENSE).
+© 2026 **Chromatic Studios**. Licencia [GNU GPL v3.0](LICENSE).

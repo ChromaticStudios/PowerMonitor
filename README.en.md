@@ -8,7 +8,7 @@
 [![Version](https://img.shields.io/badge/version-0.4.1-purple.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Server-0078D6.svg)](https://microsoft.com)
 [![Framework](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 [![Installer](https://img.shields.io/badge/package-WiX%20MSI%20x64-brightgreen.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases/latest)
 
 ---
@@ -184,6 +184,6 @@ dotnet build PowerMonitor.sln -c Release
 - **Developer:** Gael Graff, CEO - **Chromatic Studios**
 - **Organization:** [Chromatic Studios](https://github.com/ChromaticStudios/PowerMonitor)
 - **Tech Stack:** C# 13, .NET 10, LibreHardwareMonitor, SQLite, LiveCharts2, SkiaSharp.
-- **License:** [MIT License](LICENSE)
+- **License:** [GNU GPL v3.0](LICENSE) — Open-source dependencies and attributions in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-© 2026 **Chromatic Studios**. Licensed under the [MIT License](LICENSE).
+© 2026 **Chromatic Studios**. Licensed under [GNU GPL v3.0](LICENSE).
