@@ -3,7 +3,7 @@
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="PowerMonitor Headless"
            Manufacturer="Chromatic Studios"
-           Version="0.3.0.0"
+           Version="0.4.1.0"
            UpgradeCode="5E1A8B3D-7C4F-4D2A-9A1C-8E6F5B4D3C2A"
            Scope="perMachine"
            InstallerVersion="500">
@@ -18,13 +18,15 @@
     
     <MediaTemplate EmbedCab="yes" />
     
-    <!-- Cierre automático de procesos en ejecución -->
+    <!-- Cierre automático y silencioso (sin ventanas CMD) -->
     <util:CloseApplication Id="ClosePowerMonitorHeadless"
                            Target="PowerMonitor.Headless.exe"
                            CloseMessage="yes"
+                           ElevatedCloseMessage="yes"
+                           TerminateProcess="1"
                            RebootPrompt="no"
                            PromptToContinue="no"
-                           Timeout="5" />
+                           Timeout="3" />
 
     <!-- Ícono oficial del producto -->
     <Icon Id="PowerMonitorHeadlessIcon" SourceFile="..\Power-Monitor.ico" />

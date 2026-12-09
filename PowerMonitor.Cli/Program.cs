@@ -52,7 +52,8 @@ internal static class Program
                          || args.Any(a => a.Equals("--battery", StringComparison.OrdinalIgnoreCase)
                                        || a.Equals("--bat", StringComparison.OrdinalIgnoreCase)
                                        || a.Equals("--solar", StringComparison.OrdinalIgnoreCase));
-        bool isStatus = first == "status" || (first == "obtain" && args.Length == 1);
+        bool isGetWatts = first is "get_watts" or "get-watts" or "watts" or "all" or "info" or "summary" or "status"
+                          || (first == "obtain" && args.Length == 1);
 
         var payload = TryQueryPipe() ?? await TryQueryHttpAsync();
         if (payload == null)
@@ -101,46 +102,54 @@ internal static class Program
             return 0;
         }
 
-        if (isStatus)
+        if (isGetWatts && !isRaw)
         {
-            PrintStatusCard(payload);
+            PrintStatusCard(payload, config);
+            return 0;
+        }
+
+        if (args.Any(a => a.Equals("--monitor", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(isRaw
+                ? payload.MonitorWatts.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+                : $"{payload.MonitorWatts:F2} W");
             return 0;
         }
 
         if (args.Any(a => a.Equals("--cpu", StringComparison.OrdinalIgnoreCase)))
         {
             float v = payload.CpuWatts ?? 0f;
-            Console.WriteLine(isRaw ? $"{v:F2}" : $"{v:F2} W");
+            Console.WriteLine(isRaw ? v.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : $"{v:F2} W");
             return 0;
         }
 
         if (args.Any(a => a.Equals("--gpu", StringComparison.OrdinalIgnoreCase)))
         {
             float v = payload.GpuWatts ?? 0f;
-            Console.WriteLine(isRaw ? $"{v:F2}" : $"{v:F2} W");
+            Console.WriteLine(isRaw ? v.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : $"{v:F2} W");
             return 0;
         }
 
         if (args.Any(a => a.Equals("--basal", StringComparison.OrdinalIgnoreCase)))
         {
-            Console.WriteLine(isRaw ? $"{payload.BasalWatts:F2}" : $"{payload.BasalWatts:F2} W");
+            Console.WriteLine(isRaw ? payload.BasalWatts.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : $"{payload.BasalWatts:F2} W");
             return 0;
         }
 
         if (args.Any(a => a.Equals("--disk", StringComparison.OrdinalIgnoreCase)))
         {
-            Console.WriteLine(isRaw ? $"{payload.DiskWatts:F2}" : $"{payload.DiskWatts:F2} W");
+            Console.WriteLine(isRaw ? payload.DiskWatts.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : $"{payload.DiskWatts:F2} W");
             return 0;
         }
 
         if (args.Any(a => a.Equals("--temp", StringComparison.OrdinalIgnoreCase) || a.Equals("--temperature", StringComparison.OrdinalIgnoreCase)))
         {
-            if (isRaw) Console.WriteLine($"{payload.CpuTempC ?? 0:F1} {payload.GpuTempC ?? 0:F1}");
+            if (isRaw) Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:F1} {1:F1}", payload.CpuTempC ?? 0, payload.GpuTempC ?? 0));
             else Console.WriteLine($"CPU: {(payload.CpuTempC.HasValue ? $"{payload.CpuTempC:F1}°C" : "N/D")} | GPU: {(payload.GpuTempC.HasValue ? $"{payload.GpuTempC:F1}°C" : "N/D")}");
             return 0;
         }
 
-        Console.WriteLine(isRaw ? $"{payload.TotalWatts:F2}" : $"{payload.TotalWatts:F2} W");
+        Console.WriteLine(isRaw ? payload.TotalWatts.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : $"{payload.TotalWatts:F2} W");
         return 0;
     }
 
@@ -179,22 +188,30 @@ internal static class Program
         return 0;
     }
 
-    private static void PrintStatusCard(HardwarePayload p)
+    private static void PrintStatusCard(HardwarePayload p, MonitorConfig config)
     {
         string cpuT = p.CpuTempC.HasValue ? $"{p.CpuTempC.Value:F1} C" : "N/D";
         string gpuT = p.GpuTempC.HasValue ? $"{p.GpuTempC.Value:F1} C" : "N/D";
+        float wallWatts = p.TotalWatts * config.GetPsuFactor();
+
         Console.WriteLine("+-----------------------------------------------------------+");
-        Console.WriteLine("|              POWERMONITOR - ESTADO HARDWARE               |");
+        Console.WriteLine("|              POWERMONITOR - TELEMETRIA COMPLETA           |");
         Console.WriteLine("+-----------------------------------------------------------+");
-        Console.WriteLine($"|  Consumo Total : {p.TotalWatts,7:F2} W                                |");
-        Console.WriteLine($"|  CPU           : {p.CpuWatts ?? 0,7:F2} W   ({cpuT,-7})                    |");
-        Console.WriteLine($"|  GPU           : {p.GpuWatts ?? 0,7:F2} W   ({gpuT,-7})                    |");
-        Console.WriteLine($"|  Basal/Discos  : {p.BasalWatts,7:F2} W / {p.DiskWatts,5:F2} W                       |");
+        Console.WriteLine($"|  Consumo Total : {p.TotalWatts,7:F2} W  (Pared/PSU: {wallWatts:F1} W)");
+        Console.WriteLine($"|  CPU           : {p.CpuWatts ?? 0,7:F2} W  ({cpuT,-7})  {p.CpuName}");
+        Console.WriteLine($"|  GPU           : {p.GpuWatts ?? 0,7:F2} W  ({gpuT,-7})  {p.GpuName}");
+        Console.WriteLine($"|  Discos        : {p.DiskWatts,7:F2} W");
+        Console.WriteLine($"|  Basal Total   : {p.BasalWatts,7:F2} W  (RAM {p.DramWatts:F1} | MB {p.MotherboardWatts:F1} | Fans {p.FansWatts:F1} | USB {p.UsbWatts:F1})");
+        if (p.MonitorWatts > 0f || config.MonitorPowerEstimationEnabled)
+            Console.WriteLine($"|  Monitor Est.  : {p.MonitorWatts,7:F2} W  ({(config.MonitorPowerEstimationEnabled ? "Incluido en Basal" : "Desactivado")})");
+        if (!string.IsNullOrWhiteSpace(p.TopProcess) || !string.IsNullOrWhiteSpace(p.Uptime))
+            Console.WriteLine($"|  Proceso Top   : {(string.IsNullOrWhiteSpace(p.TopProcess) ? "N/D" : p.TopProcess)}  |  Uptime: {(string.IsNullOrWhiteSpace(p.Uptime) ? "N/D" : p.Uptime)}");
         if (p.SolarEnabled)
         {
             Console.WriteLine("+-----------------------------------------------------------+");
             Console.WriteLine("|               MODO SOLAR Y AUTONOMIA BATERIA              |");
             Console.WriteLine("+-----------------------------------------------------------+");
+            Console.WriteLine($"|  Estado        : {p.SolarStatusTitle}");
             Console.WriteLine($"|  Bateria Rest. : {p.BatteryPercent ?? 0,5:F1}% ({p.BatteryRemainingWh ?? 0:F0} / {p.BatteryTotalWh ?? 0:F0} Wh)");
             Console.WriteLine($"|  Tiempo Aprox. : {p.BatteryAutonomyDisplay}");
             Console.WriteLine($"|  Generacion PV : {p.SolarGenerationWatts ?? 0,6:F0} W  ({p.SolarBalanceDisplay})");
@@ -352,9 +369,11 @@ Comandos de Bateria y Modo Solar:
   weather [modo]           Ver clima o fijarlo manualmente: auto|clear|cloudy|rain|storm
 
 Comandos de Consumo y Hardware:
-  status                   Tarjeta completa (Hardware + Solar + Bateria)
-  status --json            Telemetria JSON completa de todo el sistema
-  obtain W [--cpu|--gpu]   Consumo en Watts (total, --cpu, --gpu, --basal, --disk, --temp)
+  get_watts                Resumen completo: Total, Pared/PSU, CPU, GPU, Monitor, Top y Solar
+  get_watts --json         Telemetria JSON completa de todo el sistema
+  get_watts --raw          Solo Watts totales en formato numerico puro
+  status                   Alias de get_watts (tarjeta completa)
+  obtain W [--cpu|--gpu]   Consumo en Watts (total, --cpu, --gpu, --basal, --disk, --monitor, --temp)
 
 API Local directa (sin ejecucion de binarios, puerto 52415):
   http://127.0.0.1:52415/api/battery   (JSON bateria y tiempo aprox)

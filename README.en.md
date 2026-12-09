@@ -1,21 +1,21 @@
-# ⚡ PowerMonitor (v0.3.0 Enterprise)
+# ⚡ PowerMonitor (v0.4.1)
 
-> **Real-time hardware power telemetry, thermal diagnostics, and fleet hub for Windows.**  
+> **Real-time hardware power telemetry, solar battery analytics, local HTTP/MCP API, and fleet hub for Windows.**  
 > Developed by **Chromatic Studios**.
 
 **[English](README.en.md) | [Español](README.md)**
 
-[![Version](https://img.shields.io/badge/version-0.3.0-purple.svg)](https://github.com/SoyLevita/PowerMonitor/releases)
+[![Version](https://img.shields.io/badge/version-0.4.1-purple.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Server-0078D6.svg)](https://microsoft.com)
 [![Framework](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com)
-[![License](https://img.shields.io/badge/license-Proprietary%20%2F%20EULA-orange.svg)](TERMS_AND_DISCLAIMER.md)
-[![Installer](https://img.shields.io/badge/package-WiX%20MSI%20x64-brightgreen.svg)](bin/PowerMonitor-Setup.msi)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Installer](https://img.shields.io/badge/package-WiX%20MSI%20x64-brightgreen.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases/latest)
 
 ---
 
 ## 🧭 Two Editions for Every Requirement
 
-PowerMonitor 0.3.0 ships in two purpose-built editions:
+PowerMonitor 0.4.1 ships in two purpose-built editions:
 
 | Feature | 🖥️ Desktop Edition (`PowerMonitor.exe`) | ⚡ Headless Edition (`PowerMonitor.Headless.exe`) |
 |---|---|---|
@@ -41,9 +41,16 @@ PowerMonitor 0.3.0 ships in two purpose-built editions:
 - **🎮 Gaming HUD & In-Game OSD:**
   - Global shortcut `Ctrl + Shift + P` to summon the translucent gaming overlay.
   - Native integration with RivaTuner Statistics Server (RTSS) and Discord Rich Presence.
+- **☀️ Solar Mode, Battery & Open-Meteo Weather:**
+  - Real-time PV generation tracking, net battery balance (`Surplus / Deficit`), chemistry-aware DoD reserve (**LiFePO4 / Li-Ion 10%**, **Lead-Acid / Gel 45%**), charge ETA to `100%`, and offline daytime recharge estimation while the PC was off or sleeping.
+  - **Open-Meteo** weather integration automatically derates solar generation during rain, drizzle, clouds, or storms (`5%–16%` during rain), with instant manual weather presets.
+- **🌐 Local HTTP REST API (`:52415`), Zero-UAC CLI & MCP Server:**
+  - Dual-stack (`127.0.0.1` + `[::1]`) local JSON API accessible without Administrator privileges (`/api/battery`, `/api/solar`, `/api/status`, `/api/health`).
+  - Zero-UAC companion binary (`powermonitor-cli.exe`) and `powermonitor get_watts [--json|--raw]` command for terminals and AI sandboxes.
+  - Zero-dependency Node 18+ **MCP Server** at [`mcp/powermonitor-mcp.mjs`](mcp/powermonitor-mcp.mjs) (`get_battery`, `get_status`, `can_run_task`).
 - **📊 Analytics & Billing:**
   - Historical tabs: Today, Week, Month, and Year with min, avg, and peak metrics.
-  - Tiered tariff calculations (e.g. subsidized 400 kWh thresholds) and one-click CSV export.
+  - Tiered tariff calculations (e.g. subsidized 400 kWh thresholds) and one-click CSV export (with UTF-8 BOM).
 
 ---
 
@@ -56,7 +63,7 @@ Double-clicking `PowerMonitor.Headless.exe` in Windows Explorer opens an interac
 
 ```text
 ==========================================================================
-  POWERMONITOR HEADLESS (0.3.0) — NATIVE CONSOLE ENGINE
+  POWERMONITOR HEADLESS (0.4.1) — NATIVE CONSOLE ENGINE
   Chromatic Studios | Enterprise Edition (Zero UI dependencies)
 ==========================================================================
   [1] Start Central Server (Fleet Hub with live metrics)
@@ -107,15 +114,20 @@ powermonitor client 192.168.101.6 --dept "Render" --tag "PC-01" --interval 2
 ## ⌨️ Command Line Reference (CLI)
 
 ```cmd
-:: --- QUICK QUERIES ---
-powermonitor obtain W                 :: Total system power in Watts
-powermonitor obtain W --cpu           :: CPU package power
-powermonitor obtain W --gpu           :: Dedicated GPU power
+:: --- ZERO-UAC QUERIES (CLI / AI / SANDBOX) ---
+powermonitor get_watts                :: Full telemetry card (Total, Wall, CPU, GPU, Monitor, Solar)
+powermonitor get_watts --json         :: Complete JSON telemetry
+powermonitor get_watts --raw          :: Total Watts as invariant number
+powermonitor-cli battery              :: Remaining battery %, Wh, est. runtime & weather
+powermonitor-cli battery --json       :: Battery & solar autonomy JSON
+powermonitor-cli weather rain         :: Override weather (auto | clear | cloudy | rain | storm)
+powermonitor obtain W --cpu           :: CPU package power (--gpu, --basal, --monitor)
 powermonitor live                     :: Stream live hardware telemetry in terminal
 
-:: --- CONFIGURATION & TARIFFS ---
+:: --- CONFIGURATION, MONITOR & TARIFFS ---
 powermonitor settings                 :: Open fast, lightweight settings GUI (600x580 px)
 powermonitor config                   :: View configuration in console
+powermonitor config --monitor 30      :: Enable estimated monitor power draw (e.g. 30W or off)
 powermonitor config --price 120       :: Set price per kWh
 powermonitor config --hours 8         :: Set daily usage hours (8h office vs 24h server)
 
@@ -155,22 +167,23 @@ powermonitor client 10.0.0.50 --silent :: Run as an invisible background daemon
 
 ## 🚀 Installation & Build
 
-### Official Installer
-Download the official **`PowerMonitor-Setup.msi`** installer from [Releases](https://github.com/SoyLevita/PowerMonitor/releases).
+### Official Installers (v0.4.1)
+Download **`PowerMonitor-0.4.1-Setup.msi`** (Desktop) or **`PowerMonitor-0.4.1-Headless-Setup.msi`** (Headless) from [Releases](https://github.com/ChromaticStudios/PowerMonitor/releases).
 
 ### Building from Source
 ```powershell
-git clone https://github.com/SoyLevita/PowerMonitor.git
+git clone https://github.com/ChromaticStudios/PowerMonitor.git
 cd PowerMonitor
-dotnet build -c Release
+dotnet build PowerMonitor.sln -c Release
 ```
 
 ---
 
-## 👥 Credits
+## 👥 Credits & License
 
 - **Developer:** Gael Graff, CEO - **Chromatic Studios**
-- **Organization:** [Chromatic Studios](https://github.com/SoyLevita/PowerMonitor)
+- **Organization:** [Chromatic Studios](https://github.com/ChromaticStudios/PowerMonitor)
 - **Tech Stack:** C# 13, .NET 10, LibreHardwareMonitor, SQLite, LiveCharts2, SkiaSharp.
+- **License:** [MIT License](LICENSE)
 
-© 2026 **Chromatic Studios**. All rights reserved.
+© 2026 **Chromatic Studios**. Licensed under the [MIT License](LICENSE).

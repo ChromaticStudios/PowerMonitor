@@ -16,10 +16,10 @@
 		<ApplicationIcon>..\Power-Monitor.ico</ApplicationIcon>
 		<AssemblyName>PowerMonitor.Headless</AssemblyName>
 		<RootNamespace>PowerMonitor.Headless</RootNamespace>
-		<Version>0.3.1.0</Version>
-		<AssemblyVersion>0.3.1.0</AssemblyVersion>
-		<FileVersion>0.3.1.0</FileVersion>
-		<InformationalVersion>0.3.1 Release (Enterprise Headless)</InformationalVersion>
+		<Version>0.4.1.0</Version>
+		<AssemblyVersion>0.4.1.0</AssemblyVersion>
+		<FileVersion>0.4.1.0</FileVersion>
+		<InformationalVersion>0.4.1 Release (Enterprise Headless)</InformationalVersion>
 		<Authors>Chromatic Studios</Authors>
 		<Company>Chromatic Studios</Company>
 		<Product>PowerMonitor Headless</Product>
@@ -56,6 +56,8 @@
 		<Compile Include="..\Config\AppPaths.cs" Link="Shared\Config\AppPaths.cs" />
 		<Compile Include="..\Hardware\HardwareReader.cs" Link="Shared\Hardware\HardwareReader.cs" />
 		<Compile Include="..\Services\SolarBatteryService.cs" Link="Shared\Services\SolarBatteryService.cs" />
+		<Compile Include="..\Services\WeatherAlertService.cs" Link="Shared\Services\WeatherAlertService.cs" />
+		<Compile Include="..\Services\TelemetryPayloads.cs" Link="Shared\Services\TelemetryPayloads.cs" />
 		<Compile Include="..\Services\PowerPlanService.cs" Link="Shared\Services\PowerPlanService.cs" />
 		<Compile Include="..\Services\DisplayRefreshService.cs" Link="Shared\Services\DisplayRefreshService.cs" />
 		<Compile Include="..\Services\ProcessPowerManager.cs" Link="Shared\Services\ProcessPowerManager.cs" />

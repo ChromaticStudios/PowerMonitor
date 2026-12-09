@@ -30,7 +30,10 @@ installer/*.wixpdb
 *.db-shm
 *.db-wal
 *.log
+installer/*.log
+mcp/*.log
 scratch/
+.sixth/
 
 ## Operating System files
 Thumbs.db

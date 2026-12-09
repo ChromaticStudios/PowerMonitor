@@ -156,7 +156,7 @@ public static class CliHandler
             return true;
         }
 
-        if (first is "obtain" or "get" or "status" or "read" or "w" or "dump" or "battery" or "bat" or "bateria" or "solar" or "sol")
+        if (first is "obtain" or "get" or "get_watts" or "get-watts" or "watts" or "all" or "info" or "summary" or "status" or "read" or "w" or "dump" or "battery" or "bat" or "bateria" or "solar" or "sol")
         {
             // Soporte para: powermonitor obtain realtime / live
             if (args.Length > 1 && (args[1].Equals("realtime", StringComparison.OrdinalIgnoreCase) || args[1].Equals("live", StringComparison.OrdinalIgnoreCase)))
@@ -340,7 +340,14 @@ Modificadores:
             a.Equals("--battery", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--bat", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--solar", StringComparison.OrdinalIgnoreCase));
-        bool isStatus = args.Any(a => a.Equals("status", StringComparison.OrdinalIgnoreCase)) || (args.Length == 1 && args[0].Equals("obtain", StringComparison.OrdinalIgnoreCase));
+        bool isStatus = args.Any(a =>
+            a.Equals("status", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("get_watts", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("get-watts", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("watts", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("info", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("summary", StringComparison.OrdinalIgnoreCase)) || (args.Length == 1 && args[0].Equals("obtain", StringComparison.OrdinalIgnoreCase));
 
         // 1. Intentar consultar la instancia activa vía Named Pipe (0-2 ms, funciona sin permisos de Administrador)
         HardwarePayload? payload = TryQueryNamedPipe();
@@ -650,6 +657,10 @@ Modificadores:
         Console.WriteLine($"|    * Fans/AIO  : {p.FansWatts,7:F2} W                                |");
         Console.WriteLine($"|    * USB       : {p.UsbWatts,7:F2} W                                |");
         Console.WriteLine($"|    * I/O Red   : {p.MiscWatts,7:F2} W                                |");
+        if (p.MonitorWatts > 0f)
+            Console.WriteLine($"|    * Monitor   : {p.MonitorWatts,7:F2} W                                |");
+        if (!string.IsNullOrWhiteSpace(p.TopProcess))
+            Console.WriteLine($"|  Proceso Top   : {Truncate(p.TopProcess, 38),-38} |");
         if (p.SolarEnabled)
         {
             Console.WriteLine(@"+-----------------------------------------------------------+");

@@ -18,7 +18,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
-        Console.Title = "PowerMonitor Headless (0.3.0) — Chromatic Studios";
+        Console.Title = "PowerMonitor Headless (0.4.1) — Chromatic Studios";
         AppPaths.EnsureInitialized();
         var config = MonitorConfig.Load(AppPaths.ConfigPath);
 
@@ -60,6 +60,12 @@ internal static class Program
 
             case "obtain":
             case "get":
+            case "get_watts":
+            case "get-watts":
+            case "watts":
+            case "status":
+            case "info":
+            case "all":
                 ExecuteObtain(args, config);
                 break;
 
@@ -102,7 +108,7 @@ internal static class Program
             Console.Clear();
             Console.ForegroundColor = ConsoleColor.Magenta;
             Console.WriteLine(@"==========================================================================");
-            Console.WriteLine(@"  POWERMONITOR HEADLESS (0.3.0) — MODO CONSOLA NATIVO                     ");
+            Console.WriteLine(@"  POWERMONITOR HEADLESS (0.4.1) — MODO CONSOLA NATIVO                     ");
             Console.WriteLine(@"  Chromatic Studios | Edición Enterprise sin dependencias de interfaz    ");
             Console.WriteLine(@"==========================================================================");
             Console.ResetColor();
@@ -264,7 +270,7 @@ internal static class Program
             };
 
             Console.WriteLine("==========================================================================");
-            Console.WriteLine("  POWERMONITOR HEADLESS CLIENT — AGENTE DE TELEMETRÍA (0.3.0)");
+            Console.WriteLine("  POWERMONITOR HEADLESS CLIENT — AGENTE DE TELEMETRÍA (0.4.1)");
             Console.WriteLine($"  Nodo: {tag ?? Environment.MachineName} | Depto: {dept ?? config.EnterpriseDepartment}");
             Console.WriteLine($"  Destino Servidor: {serverHost}:{serverPort}");
             Console.WriteLine("  Presiona Ctrl+C para detener el agente.");
@@ -541,7 +547,8 @@ internal static class Program
                 string gpuT = snap.GpuTempC.HasValue ? $"{snap.GpuTempC.Value:F0}°C" : "N/D";
 
                 string solarTag = config.SolarEnabled ? (config.IsSolarHoursNow() ? " [☀️ Solar $0]" : " [🔋 Batería]") : "";
-                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] TOTAL: {snap.TotalWatts,6:F1} W{solarTag} | CPU: {cpu,7} ({cpuT}) | GPU: {gpu,7} ({gpuT}) | Basal: {snap.BasalWatts:F1} W");
+                string monTag = config.MonitorPowerEstimationEnabled ? $" | Mon: {snap.BasalDetail.MonitorWatts:F0}W" : "";
+                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] TOTAL: {snap.TotalWatts,6:F1} W{solarTag} | CPU: {cpu,7} ({cpuT}) | GPU: {gpu,7} ({gpuT}) | Basal: {snap.BasalWatts:F1} W{monTag}");
                 Thread.Sleep(1000);
             }
         }
@@ -597,25 +604,99 @@ internal static class Program
         {
             using var reader = new HardwareReader(config);
             var snap = reader.ReadCurrentWatts();
+            bool isJson = args.Any(a => a.Equals("--json", StringComparison.OrdinalIgnoreCase));
+            bool isRaw = args.Any(a => a.Equals("--raw", StringComparison.OrdinalIgnoreCase));
+
+            if (isRaw)
+            {
+                Console.WriteLine(snap.TotalWatts.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+                return;
+            }
+
+            var effWeather = WeatherAlertService.GetEffectiveWeather(config, null);
+            SolarBatterySnapshot? solarSnap = config.SolarEnabled
+                ? SolarBatteryService.Evaluate(config, snap.TotalWatts, config.GetPsuFactor(), 0f, 0f, 0f, null, null, effWeather.SolarGenerationFactor, effWeather.BadgeText)
+                : null;
+
+            if (isJson)
+            {
+                var payload = new HardwarePayload
+                {
+                    Timestamp = DateTime.Now,
+                    CpuName = snap.CpuModelName,
+                    GpuName = snap.GpuModelName,
+                    CpuWatts = snap.CpuWatts,
+                    GpuWatts = snap.GpuWatts,
+                    DiskWatts = snap.DiskWatts,
+                    BasalWatts = snap.BasalWatts,
+                    DramWatts = snap.BasalDetail.DramWatts,
+                    MotherboardWatts = snap.BasalDetail.MotherboardWatts,
+                    FansWatts = snap.BasalDetail.FansWatts,
+                    UsbWatts = snap.BasalDetail.UsbWatts,
+                    MiscWatts = snap.BasalDetail.MiscWatts,
+                    MonitorWatts = snap.BasalDetail.MonitorWatts,
+                    TotalWatts = snap.TotalWatts,
+                    CpuTempC = snap.CpuTempC,
+                    GpuTempC = snap.GpuTempC,
+                    GpuIsIgpu = snap.GpuIncludedInCpu,
+                    Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\d\ hh\:mm\:ss"),
+                    TopProcess = "N/D"
+                };
+                if (solarSnap is { IsConfigured: true } s)
+                {
+                    payload.SolarEnabled = true;
+                    payload.IsSolarActive = s.IsSolarActive;
+                    payload.IsOnBattery = s.IsOnBattery;
+                    payload.BatteryPercent = (float)Math.Round(s.BatteryPercentValue, 1);
+                    payload.BatteryRemainingWh = (float)Math.Round(s.BatteryRemainingWh, 1);
+                    payload.BatteryTotalWh = (float)Math.Round(s.BatteryTotalWh, 1);
+                    payload.BatteryRemainingDisplay = s.BatteryRemainingDisplay;
+                    payload.BatteryAutonomyDisplay = s.AutonomyDisplay;
+                    payload.EstimatedRemainingHours = s.EstimatedRemainingHours.HasValue ? (float)Math.Round(s.EstimatedRemainingHours.Value, 2) : null;
+                    payload.EstimatedRemainingMinutes = s.EstimatedRemainingHours.HasValue ? (int)Math.Round(s.EstimatedRemainingHours.Value * 60f) : null;
+                    payload.SolarGenerationWatts = s.LiveInverterPvWatts.HasValue ? (float)Math.Round(s.LiveInverterPvWatts.Value, 1) : 0f;
+                    payload.NetBatteryPowerWatts = (float)Math.Round(s.NetBatteryPowerWatts, 1);
+                    payload.IsSolarSurplus = s.IsSolarSurplus;
+                    payload.SolarBalanceDisplay = s.SolarBalanceDisplay;
+                    payload.SolarStatusTitle = s.StatusTitle;
+                    payload.WeatherCondition = effWeather.BadgeText;
+                    payload.WeatherSolarFactor = effWeather.SolarGenerationFactor;
+                }
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+                }));
+                return;
+            }
+
             string cpu = snap.CpuWatts.HasValue ? $"{snap.CpuWatts.Value:F1} W" : "N/D";
             string gpu = snap.GpuWatts.HasValue ? $"{snap.GpuWatts.Value:F1} W" : "N/D";
+            string cpuT = snap.CpuTempC.HasValue ? $" ({snap.CpuTempC.Value:F0}°C)" : "";
+            string gpuT = snap.GpuTempC.HasValue ? $" ({snap.GpuTempC.Value:F0}°C)" : "";
+            float wallW = snap.TotalWatts * config.GetPsuFactor();
 
             Console.WriteLine("==========================================================================");
-            Console.WriteLine("  POWERMONITOR HEADLESS — LECTURA INSTANTÁNEA");
+            Console.WriteLine("  POWERMONITOR HEADLESS — TELEMETRÍA COMPLETA");
             Console.WriteLine("==========================================================================");
-            Console.WriteLine($"  * Watts Totales  : {snap.TotalWatts:F1} W");
+            Console.WriteLine($"  * Watts Totales  : {snap.TotalWatts:F1} W (Pared/PSU: {wallW:F1} W)");
             var (_, planName) = PowerPlanService.GetActiveScheme();
             bool isEco = PowerPlanService.IsEcoModeActive();
             Console.WriteLine($"  * Plan de energía: {planName} {(isEco ? "[🌿 ECO]" : "")}");
-            Console.WriteLine($"  * Consumo CPU    : {cpu}");
-            Console.WriteLine($"  * Consumo GPU    : {gpu}");
+            Console.WriteLine($"  * Consumo CPU    : {cpu}{cpuT}");
+            Console.WriteLine($"  * Consumo GPU    : {gpu}{gpuT}");
+            Console.WriteLine($"  * Discos         : {snap.DiskWatts:F1} W");
             Console.WriteLine($"  * Consumo Basal  : {snap.BasalWatts:F1} W");
-            if (config.SolarEnabled)
+            if (config.MonitorPowerEstimationEnabled || snap.BasalDetail.MonitorWatts > 0f)
+                Console.WriteLine($"  * Monitor Est.   : {snap.BasalDetail.MonitorWatts:F1} W");
+            if (solarSnap is { IsConfigured: true } sl)
             {
-                var solar = SolarBatteryService.Evaluate(config, snap.TotalWatts, config.GetPsuFactor(), 0f);
-                Console.WriteLine($"  * Energía Solar  : {solar.StatusTitle}");
-                Console.WriteLine($"  * Autonomía      : {solar.AutonomyDisplay}");
-                Console.WriteLine($"  * Carga Inversor : {solar.InverterLoadDisplay}");
+                Console.WriteLine($"  * Energía Solar  : {sl.StatusTitle}");
+                Console.WriteLine($"  * Batería Rest.  : {sl.BatteryRemainingDisplay}");
+                Console.WriteLine($"  * Autonomía      : {sl.AutonomyDisplay}");
+                Console.WriteLine($"  * Generación PV  : {(sl.LiveInverterPvWatts ?? 0f):F0} W ({sl.SolarBalanceDisplay})");
+                Console.WriteLine($"  * Carga Inversor : {sl.InverterLoadDisplay}");
+                Console.WriteLine($"  * Clima Solar    : {effWeather.BadgeText} ({effWeather.SolarGenerationFactor:P0})");
             }
             Console.WriteLine("==========================================================================");
         }
@@ -730,6 +811,26 @@ internal static class Program
                     }
                 }
             }
+            else if ((arg.Equals("--monitor", StringComparison.OrdinalIgnoreCase) || arg.Equals("--monitor-watts", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                var val = Sanitize(args[++i]).ToLowerInvariant();
+                if (val is "off" or "false" or "no" or "0" or "desactivar")
+                {
+                    config.MonitorPowerEstimationEnabled = false;
+                    modified = true;
+                }
+                else if (val is "on" or "true" or "si" or "sí" or "yes" or "activar")
+                {
+                    config.MonitorPowerEstimationEnabled = true;
+                    modified = true;
+                }
+                else if (float.TryParse(val.Replace("w", "").Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float mw) && mw > 0f)
+                {
+                    config.MonitorPowerEstimationEnabled = true;
+                    config.MonitorWatts = Math.Clamp(mw, 1f, 1000f);
+                    modified = true;
+                }
+            }
         }
 
         if (modified)
@@ -814,6 +915,22 @@ internal static class Program
             }
         }
 
+        string monStatus = config.MonitorPowerEstimationEnabled ? $"Activado ({config.MonitorWatts:F1} W)" : "Desactivado";
+        Console.Write($"\n  Estimar consumo de monitor ({monStatus}) [S/N] (Enter para mantener): ");
+        string? monToggle = Console.ReadLine()?.Trim().ToLowerInvariant();
+        if (monToggle is "s" or "si" or "sí" or "y" or "yes" or "1") config.MonitorPowerEstimationEnabled = true;
+        else if (monToggle is "n" or "no" or "0") config.MonitorPowerEstimationEnabled = false;
+
+        if (config.MonitorPowerEstimationEnabled)
+        {
+            Console.Write($"  Watts del monitor (actual: {config.MonitorWatts:F1} W, ej. 25-45) (Enter para mantener): ");
+            string? mwStr = Console.ReadLine()?.Trim().Replace(',', '.');
+            if (float.TryParse(mwStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out float mwVal) && mwVal > 0f)
+            {
+                config.MonitorWatts = Math.Clamp(mwVal, 1f, 1000f);
+            }
+        }
+
         config.Save(AppPaths.ConfigPath);
         Console.WriteLine("\n[Config] ¡Guardado exitosamente!");
         Console.WriteLine("\nPresiona cualquier tecla para volver al menú...");
@@ -830,6 +947,7 @@ internal static class Program
         Console.WriteLine($"  * Horas diarias     : {config.DailyUsageHours:F1} h/día");
         Console.WriteLine($"  * Días al mes       : {config.MonthlyUsageDays} días/mes");
         Console.WriteLine($"  * Eficiencia PSU    : {config.GetPsuEfficiencyDisplay()}");
+        Console.WriteLine($"  * Monitor estimado  : {(config.MonitorPowerEstimationEnabled ? $"Activado ({config.MonitorWatts:F1} W)" : "Desactivado")}");
         Console.WriteLine($"  * Modo de tabla     : {config.CliServerViewMode}");
         Console.WriteLine("==========================================================================");
     }
@@ -863,7 +981,7 @@ internal static class Program
 
     private static void PrintHelp()
     {
-        Console.WriteLine(@"PowerMonitor Headless (0.3.0) — Chromatic Studios
+        Console.WriteLine(@"PowerMonitor Headless (0.4.1) — Chromatic Studios
 Uso:
   PowerMonitor.Headless.exe [comando] [opciones]
 
@@ -871,20 +989,21 @@ Comandos principales:
   client [ip:puerto]           Inicia el agente de telemetría hacia un servidor central
   server [puerto]              Inicia el hub central de monitoreo de flota
   live                         Transmite métricas locales de CPU/GPU/Watts en consola
-  obtain                       Muestra una sola lectura de consumo y finaliza
+  get_watts [--json|--raw]     Muestra telemetría completa (Watts, CPU, GPU, Monitor, Solar)
+  obtain                       Alias de get_watts
   eco [on|off|status]          Activa el plan Economizador de Windows para máximo ahorro
-  config [opciones]            Ver o modificar tarifas, horas y modos de visualización
+  config [opciones]            Ver o modificar tarifas, horas, monitor (--monitor <watts|on|off>) y PSU
   update [ruta_msi]            Aplica una actualización silenciosa desde paquete .msi
   uninstall [--purge-data]     Desinstala PowerMonitor Headless con opción de purgar datos
   --silent, --daemon           Ejecuta en segundo plano invisible (libera la terminal)
 
 Ejemplos:
+  PowerMonitor.Headless.exe get_watts
+  PowerMonitor.Headless.exe get_watts --json
+  PowerMonitor.Headless.exe config --monitor 30 --psu gold
   PowerMonitor.Headless.exe client 192.168.101.6 --dept ""Render"" --tag ""PC-01""
   PowerMonitor.Headless.exe server --compact
-  PowerMonitor.Headless.exe server --detailed
   PowerMonitor.Headless.exe config --price 120 --hours 8
-  PowerMonitor.Headless.exe update PowerMonitor-0.3.0-Headless-Setup.msi
-  PowerMonitor.Headless.exe uninstall --purge-data
 ");
     }
 

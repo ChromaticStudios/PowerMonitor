@@ -197,7 +197,7 @@ public sealed class DiscordRpcService : IDisposable
                     new DiscordRPC.Button
                     {
                         Label = "Descargar PowerMonitor",
-                        Url   = string.IsNullOrWhiteSpace(_config.DiscordDownloadUrl) ? "https://github.com/SoyLevita/PowerMonitor" : _config.DiscordDownloadUrl
+                        Url   = string.IsNullOrWhiteSpace(_config.DiscordDownloadUrl) ? "https://github.com/ChromaticStudios/PowerMonitor" : _config.DiscordDownloadUrl
                     }
                 }
             });

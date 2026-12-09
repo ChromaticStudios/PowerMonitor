@@ -6,6 +6,32 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
+## [0.4.1] - 2026-12-08 — *Solar Inteligente, API Local Dual-Stack, CLI sin UAC & MCP*
+
+### ⚡ Novedades Principales (Added)
+* **API Local HTTP REST (`http://127.0.0.1:52415` y `http://localhost:52415`):**
+  - Listener HTTP/1.1 dual-stack (IPv4 + IPv6 `[::1]`) sin permisos de Administrador.
+  - Endpoints `/api/battery`, `/api/solar`, `/api/status` (incluye `monitorWatts`) y `/api/health`, controlables en vivo desde Configuración (`LocalApiEnabled`).
+* **CLI sin UAC (`powermonitor-cli.exe`) y `powermonitor get_watts`:**
+  - Nuevo binario ejecutable sin elevación en el `PATH` (`powermonitor-cli battery [--json|--raw]`, `get_watts`, `weather`).
+  - Wrappers `powermonitor.cmd` y `powermonitor.ps1` actualizados para delegar comandos de lectura sin disparar UAC.
+* **Servidor MCP incluido ([`mcp/powermonitor-mcp.mjs`](mcp/powermonitor-mcp.mjs)):**
+  - Servidor stdio sin dependencias externas (Node 18+) con herramientas `get_battery`, `get_status` y `can_run_task(minutes)`.
+* **Modo Solar, Química de Batería y Clima (Open-Meteo):**
+  - Detección automática de lluvia, llovizna, chaparrones, tormentas y nubosidad en Open-Meteo (con formato invariante de coordenadas) + botones rápidos de clima manual.
+  - Estimación de recarga solar ocurrida mientras la PC estuvo apagada o suspendida (`LastBatterySavedUtc`), ETA de carga solar hasta `100%` y piso de reserva DoD según química (`Plomo-Ácido / Gel 45%`, `Litio 10%`).
+* **PowerMonitor Headless (`0.4.1`):**
+  - Configuración de consumo estimado de monitor por terminal (`config --monitor <watts|on|off>` y menú interactivo) más soporte de `get_watts [--json|--raw]`.
+
+### 🛠️ Correcciones y Estabilidad (Fixed)
+* **Protección contra Access Violations (`0xc0000005`):** sincronización con `lock` + caché de 350 ms en `HardwareReader`, atributos `[ComImport]`/`[PreserveSig]` + liberación determinística COM (`FinalReleaseComObject`) y caché no bloqueante de `GlobalSystemMediaTransportControlsSessionManager`.
+* **Cierre instantáneo al apagar Windows:** `Dispose(isSystemShutdown: true)` evita bloqueos de `winsrvext` al apagar/reiniciar usando el último snapshot en memoria (`< 50 ms`).
+* **Persistencia segura:** guardado atómico de `config.json` (`.tmp` + replace), `PRAGMA busy_timeout=5000` + `wal_autocheckpoint` en SQLite y exportación CSV con UTF-8 BOM.
+* **Correcciones varias:** `isOnBattery` real durante déficit solar, actualización de `topProcess` en bandeja sin fugas de handles, sincronización del programador horario, contador/variables de Discord RPC, clamp multi-monitor y 0 ventanas CMD durante instalaciones/actualizaciones MSI.
+* **Licencia Pública:** proyecto publicado bajo **MIT License** ([`LICENSE`](LICENSE)).
+
+---
+
 ## [0.3.0] - 2026-10-08 — *Edición Enterprise & Headless*
 
 ### 📦 Separación de Instaladores Oficiales (Packaging)

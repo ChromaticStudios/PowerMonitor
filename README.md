@@ -1,21 +1,21 @@
-# ⚡ PowerMonitor (v0.3.0 Enterprise)
+# ⚡ PowerMonitor (v0.4.1)
 
-> **Suite integral de telemetría eléctrica, diagnóstico térmico y control de flotas para Windows.**  
+> **Suite integral de telemetría eléctrica, energía solar, API local e IA/MCP y monitoreo de flotas para Windows.**  
 > Desarrollado por **Chromatic Studios**.
 
 **[Español](README.md) | [English](README.en.md)**
 
-[![Version](https://img.shields.io/badge/version-0.3.0-purple.svg)](https://github.com/SoyLevita/PowerMonitor/releases)
+[![Version](https://img.shields.io/badge/version-0.4.1-purple.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Server-0078D6.svg)](https://microsoft.com)
 [![Framework](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com)
-[![License](https://img.shields.io/badge/license-Proprietary%20%2F%20EULA-orange.svg)](TERMS_AND_DISCLAIMER.md)
-[![Installer](https://img.shields.io/badge/package-WiX%20MSI%20x64-brightgreen.svg)](bin/PowerMonitor-Setup.msi)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Installer](https://img.shields.io/badge/package-WiX%20MSI%20x64-brightgreen.svg)](https://github.com/ChromaticStudios/PowerMonitor/releases/latest)
 
 ---
 
 ## 🧭 Dos Ediciones para Cada Necesidad
 
-PowerMonitor 0.3.0 se distribuye en dos ediciones especializadas, optimizadas para diferentes perfiles de uso:
+PowerMonitor 0.4.1 se distribuye en dos ediciones especializadas, optimizadas para diferentes perfiles de uso:
 
 | Característica | 🖥️ Desktop Edition (`PowerMonitor.exe`) | ⚡ Headless Edition (`PowerMonitor.Headless.exe`) |
 |---|---|---|
@@ -44,10 +44,17 @@ Diseñado para máxima visibilidad sin penalizar los fotogramas por segundo (0% 
   - Atajo global `Ctrl + Shift + P` para desplegar el HUD flotante translúcido sobre cualquier juego.
   - Integración nativa con RivaTuner Statistics Server (RTSS) para OSD de FPS, Watts y eficiencia por frame.
   - **Discord Rich Presence Enriquecido:** Tipos de actividad configurables (*Viendo*, *Jugando*, *Escuchando*, *Compitiendo*) con 16 variables dinámicas (`{watts}`, `{wall}`, `{cpu_temp}`, `{gpu_temp}`, `{cost}`, `{fps}`, `{game}`, etc.).
+- **☀️ Modo Solar, Baterías y Clima (Open-Meteo):**
+  - Seguimiento en vivo de generación fotovoltaica, balance neto (`Superávit / Déficit`), autonomía estimada con piso de descarga seguro según química (**LiFePO4 / Litio-Ion 10%**, **Plomo-Ácido / Gel 45%**) y ETA de carga hasta `100%`.
+  - Integración satelital con **Open-Meteo** para detectar lluvia, chaparrones, tormentas y nubosidad densa (reduciendo el factor solar automáticamente al `5%–16%` en lluvia), con botones rápidos de clima manual y estimación de recarga solar mientras la PC estuvo apagada o suspendida.
+- **🌐 API Local HTTP REST (`:52415`), CLI sin UAC y Servidor MCP para IA:**
+  - API JSON en `http://127.0.0.1:52415` y `http://localhost:52415` (dual-stack IPv4 + IPv6) accesible sin permisos de Administrador: `/api/battery`, `/api/solar`, `/api/status` y `/api/health`.
+  - Ejecutable compañero sin UAC (`powermonitor-cli.exe`) y soporte de comando `powermonitor get_watts` desde CMD/PowerShell/sandboxes.
+  - Servidor **Model Context Protocol (MCP)** incluido en [`mcp/powermonitor-mcp.mjs`](mcp/powermonitor-mcp.mjs) (cero dependencias en Node 18+) con herramientas `get_battery`, `get_status` y `can_run_task`.
 - **📊 Histórico, Finanzas y Eficiencia de Fuentes (PSU):**
   - Factor de eficiencia de fuentes reales: 80 Plus (Común/White 80%, Bronze, Silver, Gold, Platinum, Titanium), fuentes genéricas (~75%) y **porcentaje exacto personalizado** para calcular el consumo exacto tomado de la pared (`{wall}`).
   - Pestañas de análisis diario, semanal, mensual y anual con promedios, picos y mínimos.
-  - Proyección de facturación eléctrica en moneda local con subsidios escalonados (ej. tope 400 kWh) y exportación a CSV.
+  - Proyección de facturación eléctrica en moneda local con subsidios escalonados (ej. tope 400 kWh) y exportación a CSV (con UTF-8 BOM).
 
 ---
 
@@ -60,7 +67,7 @@ Al hacer doble clic en `PowerMonitor.Headless.exe` desde el Explorador de Window
 
 ```text
 ==========================================================================
-  POWERMONITOR HEADLESS (0.3.0) — MODO CONSOLA NATIVO
+  POWERMONITOR HEADLESS (0.4.1) — MODO CONSOLA NATIVO
   Chromatic Studios | Edición Enterprise sin dependencias de interfaz
 ==========================================================================
   [1] Iniciar Servidor Central (Hub de Flota con métricas en vivo)
@@ -117,16 +124,21 @@ powermonitor client 192.168.101.6 --dept "Render" --tag "PC-01" --interval 2
 PowerMonitor se integra automáticamente a la variable de entorno `PATH`:
 
 ```cmd
-:: --- COMANDOS GENERALES Y CONSULTAS RÁPIDAS ---
-powermonitor obtain W                 :: Muestra el consumo total actual en Watts
-powermonitor obtain W --cpu           :: Muestra solo el consumo de CPU
-powermonitor obtain W --gpu           :: Muestra solo el consumo de GPU
+:: --- COMANDOS GENERALES Y CONSULTAS SIN ADMIN (CLI / IA / SANDBOX) ---
+powermonitor get_watts                :: Resumen completo (Watts, CPU, GPU, Monitor, Top y Solar)
+powermonitor get_watts --json         :: Telemetría JSON completa de todo el sistema
+powermonitor get_watts --raw          :: Consumo total en formato numérico puro
+powermonitor-cli battery              :: % de batería restante, Wh, tiempo aprox y clima solar
+powermonitor-cli battery --json       :: JSON enfocado en batería solar y autonomía
+powermonitor-cli weather rain         :: Fija clima manual (auto | clear | cloudy | rain | storm)
+powermonitor obtain W --cpu           :: Muestra solo el consumo de CPU (--gpu, --basal, --monitor)
 powermonitor live                     :: Inicia streaming de lecturas en tiempo real
-powermonitor status                   :: Muestra la ficha de estado del sistema
+powermonitor status                   :: Alias de get_watts
 
-:: --- CONFIGURACIÓN Y TARIFAS ---
+:: --- CONFIGURACIÓN, MONITOR Y TARIFAS ---
 powermonitor settings                 :: Abre la mini GUI utilitaria y rápida (600x580 px)
 powermonitor config                   :: Muestra la configuración actual en la terminal
+powermonitor config --monitor 30      :: Activa consumo estimado del monitor (ej. 30W o off)
 powermonitor config --price 120       :: Modifica la tarifa por kWh
 powermonitor config --hours 8         :: Modifica horas de uso estimadas (ej. 8h oficina, 24h servidor)
 powermonitor config --days 22         :: Modifica días hábiles al mes
@@ -167,19 +179,33 @@ powermonitor client 10.0.0.50 --silent :: Ejecuta en segundo plano invisible (Da
 
 ## 🚀 Instalación y Compilación
 
-### Instaladores Oficiales (v0.3.0)
+### Instaladores Oficiales (v0.4.1)
 
-Elegí el instalador adecuado para tu caso de uso desde [Releases](https://github.com/SoyLevita/PowerMonitor/releases):
+Elegí el instalador adecuado para tu caso de uso desde [Releases](https://github.com/ChromaticStudios/PowerMonitor/releases):
 
 | Instalador | Tamaño | Diseñado para | Incluye |
 | :--- | :--- | :--- | :--- |
-| **`PowerMonitor-0.3.0-Setup.msi`** | **~27 MB** | Estaciones de trabajo, creadores, gamers y PCs individuales | Interfaz gráfica moderna, tray widget, mini-HUD gamer flotante (`Ctrl+Shift+P`), overlay RTSS, Discord Rich Presence enriquecido, mini GUI utilitaria y herramientas CLI. |
-| **`PowerMonitor-0.3.0-Headless-Setup.msi`** | **~9 MB** | Servidores, nodos de render, racks y despliegue masivo en flotas (+1.000 PCs) | Binario nativo de consola ultra ligero (`PowerMonitor.Headless.exe`), consumo mínimo de 12-18 MB de RAM, 0 dependencias gráficas, Hub de Flota TCP centralizado y agente de telemetría de fondo silencioso (`--silent`). |
+| **`PowerMonitor-0.4.1-Setup.msi`** | **~33 MB** | Estaciones de trabajo, creadores, gamers, IA local y PCs individuales | Interfaz gráfica completa en WPF, API Local HTTP (`:52415`), `powermonitor-cli.exe` sin UAC en `PATH`, Modo Solar + Open-Meteo, tray widget, Mini-HUD (`Ctrl+Shift+P`), overlay RTSS y Discord Rich Presence. |
+| **`PowerMonitor-0.4.1-Headless-Setup.msi`** | **~14 MB** | Servidores, nodos de render, racks y despliegue masivo en flotas (+1.000 PCs) | Binario nativo de consola (`PowerMonitor.Headless.exe`), 0 dependencias gráficas, configuración de monitor (`--monitor`), Hub de Flota TCP centralizado y modo daemon silencioso (`--silent`). |
+
+### Servidor MCP para Agentes de IA (`mcp/powermonitor-mcp.mjs`)
+Incluido en el repositorio (sin dependencias externas, requiere Node 18+ y PowerMonitor abierto):
+```json
+{
+  "mcpServers": {
+    "powermonitor": {
+      "command": "node",
+      "args": ["mcp/powermonitor-mcp.mjs"]
+    }
+  }
+}
+```
+Expone las herramientas `get_battery`, `get_status` y `can_run_task(minutes)` sobre `http://127.0.0.1:52415`.
 
 ### Compilación desde el Código Fuente
 1. Cloná el repositorio:
    ```bash
-   git clone https://github.com/SoyLevita/PowerMonitor.git
+   git clone https://github.com/ChromaticStudios/PowerMonitor.git
    cd PowerMonitor
    ```
 2. Compilá ambas ediciones con .NET 10 SDK:
@@ -192,16 +218,17 @@ Elegí el instalador adecuado para tu caso de uso desde [Releases](https://githu
 
 ---
 
-## ⚖️ Aviso Legal y Precisión
+## ⚖️ Licencia y Aviso de Precisión
 
-Las lecturas combinan telemetría directa de registros físicos del silicio (RAPL de Intel/AMD y NVML de NVIDIA) con modelos de estimación física para componentes secundarios. Consultá [`TERMS_AND_DISCLAIMER.md`](TERMS_AND_DISCLAIMER.md) para más detalles.
+Distribuido bajo la licencia **[MIT](LICENSE)**.  
+Las lecturas combinan telemetría directa de registros físicos del silicio (RAPL de Intel/AMD y NVML de NVIDIA) con modelos de estimación física para componentes secundarios. Consultá [`TERMS_AND_DISCLAIMER.md`](TERMS_AND_DISCLAIMER.md) para más detalles técnicos.
 
 ---
 
 ## 👥 Créditos
 
 - **Desarrollador:** Gael Graff, CEO - **Chromatic Studios**
-- **Organización:** [Chromatic Studios](https://github.com/SoyLevita/PowerMonitor)
+- **Organización:** [Chromatic Studios](https://github.com/ChromaticStudios/PowerMonitor)
 - **Stack Tecnológico:** C# 13, .NET 10, LibreHardwareMonitor, SQLite, LiveCharts2, SkiaSharp.
 
-© 2026 **Chromatic Studios**. Todos los derechos reservados.
+© 2026 **Chromatic Studios**. Licencia [MIT](LICENSE).
