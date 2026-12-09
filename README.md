@@ -158,7 +158,7 @@ powermonitor client 26.157.45.163     :: Conecta a través de Radmin VPN o Tails
 powermonitor client 10.0.0.50 --silent :: Ejecuta en segundo plano invisible (Daemon)
 ```
 
-> 📖 **Guía Completa de Despliegue Empresarial:** Consultá [`ENTERPRISE.md`](ENTERPRISE.md) para arquitecturas de gran escala, resolución de redes divididas (2.4 GHz vs 5 GHz) y scripts de automatización.
+> 📖 **Guía Completa de Despliegue Empresarial:** Consultá [`docs/ENTERPRISE.md`](docs/ENTERPRISE.md) para arquitecturas de gran escala, resolución de redes divididas (2.4 GHz vs 5 GHz) y scripts de automatización.
 
 ---
 
@@ -185,7 +185,8 @@ Elegí el instalador adecuado para tu caso de uso desde [Releases](https://githu
 
 | Instalador | Tamaño | Diseñado para | Incluye |
 | :--- | :--- | :--- | :--- |
-| **`PowerMonitor-0.4.1-Setup.msi`** | **~33 MB** | Estaciones de trabajo, creadores, gamers, IA local y PCs individuales | Interfaz gráfica completa en WPF, API Local HTTP (`:52415`), `powermonitor-cli.exe` sin UAC en `PATH`, Modo Solar + Open-Meteo, tray widget, Mini-HUD (`Ctrl+Shift+P`), overlay RTSS y Discord Rich Presence. |
+| **`PowerMonitor-0.4.1-Setup.msi`** | **~23 MB** | Estaciones de trabajo, creadores, gamers, IA local y PCs individuales | Interfaz gráfica completa en WPF, API Local HTTP (`:52415`), `powermonitor-cli.exe` sin UAC en `PATH`, Modo Solar + Open-Meteo, tray widget, Mini-HUD (`Ctrl+Shift+P`), overlay RTSS y Discord Rich Presence. |
+| **`PowerMonitor-0.4.1-Portable.exe`** | **~69 MB** | Prueba rápida sin instalación | Ejecutable único (*single-file*) portable; doble clic y listo (requiere .NET 10 Desktop Runtime). |
 | **`PowerMonitor-0.4.1-Headless-Setup.msi`** | **~14 MB** | Servidores, nodos de render, racks y despliegue masivo en flotas (+1.000 PCs) | Binario nativo de consola (`PowerMonitor.Headless.exe`), 0 dependencias gráficas, configuración de monitor (`--monitor`), Hub de Flota TCP centralizado y modo daemon silencioso (`--silent`). |
 
 ### Servidor MCP para Agentes de IA (`mcp/powermonitor-mcp.mjs`)
@@ -221,7 +222,7 @@ Expone las herramientas `get_battery`, `get_status` y `can_run_task(minutes)` so
 ## ⚖️ Licencia y Créditos de Terceros
 
 Distribuido bajo la licencia **[GNU GPL v3.0](LICENSE)**.  
-Las lecturas combinan telemetría directa de registros físicos del silicio (RAPL de Intel/AMD y NVML de NVIDIA) con modelos de estimación física para componentes secundarios. Consultá [`TERMS_AND_DISCLAIMER.md`](TERMS_AND_DISCLAIMER.md) para más detalles técnicos y [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) para los créditos y licencias de las dependencias de código abierto (LibreHardwareMonitor, LiveCharts2, SkiaSharp, SQLite y DiscordRichPresence).
+Las lecturas combinan telemetría directa de registros físicos del silicio (RAPL de Intel/AMD y NVML de NVIDIA) con modelos de estimación física para componentes secundarios. Consultá [`docs/TERMS_AND_DISCLAIMER.md`](docs/TERMS_AND_DISCLAIMER.md) para más detalles técnicos y [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) para los créditos y licencias de las dependencias de código abierto (LibreHardwareMonitor, LiveCharts2, SkiaSharp, SQLite y DiscordRichPresence).
 
 ---
 

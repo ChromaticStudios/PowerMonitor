@@ -146,7 +146,7 @@ powermonitor client 26.157.45.163     :: Connect over Radmin VPN or Tailscale
 powermonitor client 10.0.0.50 --silent :: Run as an invisible background daemon
 ```
 
-> 📖 **Complete Enterprise Guide:** See [`ENTERPRISE.md`](ENTERPRISE.md) for network separation troubleshooting (2.4 GHz vs 5 GHz Wi-Fi) and GPO/Intune mass deployment.
+> 📖 **Complete Enterprise Guide:** See [`docs/ENTERPRISE.md`](docs/ENTERPRISE.md) for network separation troubleshooting (2.4 GHz vs 5 GHz Wi-Fi) and GPO/Intune mass deployment.
 
 ---
 
@@ -167,8 +167,8 @@ powermonitor client 10.0.0.50 --silent :: Run as an invisible background daemon
 
 ## 🚀 Installation & Build
 
-### Official Installers (v0.4.1)
-Download **`PowerMonitor-0.4.1-Setup.msi`** (Desktop) or **`PowerMonitor-0.4.1-Headless-Setup.msi`** (Headless) from [Releases](https://github.com/ChromaticStudios/PowerMonitor/releases).
+### Official Downloads (v0.4.1)
+Download **`PowerMonitor-0.4.1-Setup.msi`** (Desktop installer, ~23 MB), **`PowerMonitor-0.4.1-Portable.exe`** (single-file portable, ~69 MB), or **`PowerMonitor-0.4.1-Headless-Setup.msi`** (Headless server installer, ~14 MB) from [Releases](https://github.com/ChromaticStudios/PowerMonitor/releases).
 
 ### Building from Source
 ```powershell
@@ -184,6 +184,6 @@ dotnet build PowerMonitor.sln -c Release
 - **Developer:** Gael Graff, CEO - **Chromatic Studios**
 - **Organization:** [Chromatic Studios](https://github.com/ChromaticStudios/PowerMonitor)
 - **Tech Stack:** C# 13, .NET 10, LibreHardwareMonitor, SQLite, LiveCharts2, SkiaSharp.
-- **License:** [GNU GPL v3.0](LICENSE) — Open-source dependencies and attributions in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **License:** [GNU GPL v3.0](LICENSE) — Open-source dependencies and attributions in [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md).
 
 © 2026 **Chromatic Studios**. Licensed under [GNU GPL v3.0](LICENSE).

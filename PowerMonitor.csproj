@@ -86,11 +86,13 @@
 	  <Resource Include="Assets\Chromatic-Studios-Transparent.png" />
 	  <Resource Include="Assets\Chromatic-Studios-Black.jpg" />
 	  <Resource Include="Assets\Chromatic-Studios-White.jpg" />
-	  <None Update="powermonitor.cmd">
+	  <None Update="scripts\powermonitor.cmd">
+	    <Link>powermonitor.cmd</Link>
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 	  </None>
-	  <None Update="powermonitor.ps1">
+	  <None Update="scripts\powermonitor.ps1">
+	    <Link>powermonitor.ps1</Link>
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 	  </None>
