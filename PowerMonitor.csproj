@@ -68,11 +68,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Include=".github\agents\Agente.agent.md" />
-	  <None Include=".github\copilot-instructions.md" />
-	</ItemGroup>
-
-	<ItemGroup>
 		<PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
 		<PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0-preview.3.26207.106" />
 		<PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.1.0-dev-365" />
